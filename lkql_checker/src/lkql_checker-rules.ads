@@ -263,7 +263,7 @@ package Lkql_Checker.Rules is
 
    procedure XML_Print_Rule_Instance
      (Instance : Rule_Instance; Indent_Level : Natural := 0);
-   --  Print the rule instance information follwing the XML file format
+   --  Print the rule instance information following the XML file format.
 
    ------------------------------------------
    -- Generic operations on rule instances --
