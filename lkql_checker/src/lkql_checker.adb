@@ -459,6 +459,7 @@ package body Lkql_Checker is
       Early_Remaining_Args : XString_Vector;
       Remaining_Args       : XString_Vector;
       Collector            : Diagnostic_Collector;
+      Report_Statistics    : Statistics;
       Exit_Code            : Integer;
 
       procedure Close_Log_File;
@@ -721,7 +722,16 @@ package body Lkql_Checker is
             --  custom worker) mode, process all sources in the main process.
             Schedule_Files (Collector);
 
-            Generate_Qualification_Report (Collector);
+            --  Finalize exemptions and compute report statistics
+            Report_Statistics := Prepare_Reports (Collector);
+
+            --  If required, show non-exempted diagnostics on standard error
+            if Tool_Args.Brief_Mode or not Tool_Args.Quiet_Mode then
+               Print_Out_Diagnostics (Collector);
+            end if;
+
+            --  Generate XML and textual reports
+            Generate_Qualification_Report (Collector, Report_Statistics);
 
             Lkql_Checker.Output.Close_Report_Files;
 

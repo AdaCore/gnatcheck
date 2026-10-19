@@ -119,13 +119,6 @@ package body Lkql_Checker.Diagnostics.Report is
    --  driver. If XML is ON, prints the output into XML output file,
    --  otherwise in the text output file.
 
-   procedure Print_Out_Diagnostics (Collector : in out Diagnostic_Collector);
-   --  Duplicates diagnostics about non-exempted rule violations,
-   --  exemption warnings and compiler error messages into stderr. Up
-   --  to value specified with the ``-m`` CLI option diagnostics are
-   --  reported. If this value equal to 0, all the diagnostics of
-   --  these kinds are reported.
-
    procedure Print_Runtime (XML : Boolean := False);
    --  Prints the runtime version used for the checker call. It is
    --  either the parameter of --RTS option used for the (actual)
@@ -148,15 +141,6 @@ package body Lkql_Checker.Diagnostics.Report is
 
    function Image (Self : Diagnostic) return String;
    --  Returns a text image of a diagnostic for text report output
-
-   type Statistics is record
-      Checked_Sources                  : Natural := 0;
-      Unverified_Sources               : Natural := 0;
-      Fully_Compliant_Sources          : Natural := 0;
-      Sources_With_Violations          : Natural := 0;
-      Sources_With_Exempted_Violations : Natural := 0;
-      Ignored_Sources                  : Natural := 0;
-   end record;
 
    function Compute_Statistics
      (Collector : in out Diagnostic_Collector) return Statistics;
@@ -380,13 +364,8 @@ package body Lkql_Checker.Diagnostics.Report is
    -----------------------------------
 
    procedure Generate_Qualification_Report
-     (Collector : in out Diagnostic_Collector)
-   is
-      Stats : Statistics;
+     (Collector : in out Diagnostic_Collector; Stats : Statistics) is
    begin
-      Process_Postponed_Exemptions (Collector);
-      Stats := Compute_Statistics (Collector);
-
       if Tool_Args.XML_Report_Enabled then
          XML_Report ("<?xml version=""1.0""?>");
          XML_Report_No_EOL ("<gnatcheck-report");
@@ -606,11 +585,6 @@ package body Lkql_Checker.Diagnostics.Report is
       if Tool_Args.XML_Report_Enabled then
          XML_Report ("</gnatcheck-report>");
       end if;
-
-      --  Sending the diagnostics into Stderr
-      if Tool_Args.Brief_Mode or not Tool_Args.Quiet_Mode then
-         Print_Out_Diagnostics (Collector);
-      end if;
    end Generate_Qualification_Report;
 
    -----------
@@ -654,6 +628,17 @@ package body Lkql_Checker.Diagnostics.Report is
         & Tag_String
         & To_String (Self.Annotated_Message);
    end Image;
+
+   ---------------------
+   -- Prepare_Reports --
+   ---------------------
+
+   function Prepare_Reports
+     (Collector : in out Diagnostic_Collector) return Statistics is
+   begin
+      Process_Postponed_Exemptions (Collector);
+      return Compute_Statistics (Collector);
+   end Prepare_Reports;
 
    -----------------------------
    -- Print_Active_Rules_File --

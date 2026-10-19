@@ -11,11 +11,24 @@ with SARIF.Types;
 
 package Lkql_Checker.Diagnostics.Report is
 
+   type Statistics is private;
+   --  Source statistics shared by report generators.
+
+   function Prepare_Reports
+     (Collector : in out Diagnostic_Collector) return Statistics;
+   --  Process postponed exemptions and compute diagnostics and source
+   --  statistics. Call once after collecting diagnostics, before generating
+   --  reports or emitting console diagnostics.
+
    procedure Generate_Qualification_Report
-     (Collector : in out Diagnostic_Collector);
+     (Collector : in out Diagnostic_Collector; Stats : Statistics);
    --  Generate the report oriented for using as qualification
    --  materials. There is no parameter to configure this report except
    --  Lkql_Checker.Options.Short_Report flag.
+
+   procedure Print_Out_Diagnostics (Collector : in out Diagnostic_Collector);
+   --  Print non-exempted diagnostics to stderr, respecting the diagnostic
+   --  limit specified by the -m option (0 means unlimited).
 
    procedure Generate_SARIF_Report
      (Collector   : in out Diagnostic_Collector;
@@ -49,5 +62,16 @@ package Lkql_Checker.Diagnostics.Report is
    function Escape_XML (S : String) return String;
    --  Escape relevant characters from S by their corresponding XML
    --  symbols
+
+private
+
+   type Statistics is record
+      Checked_Sources                  : Natural := 0;
+      Unverified_Sources               : Natural := 0;
+      Fully_Compliant_Sources          : Natural := 0;
+      Sources_With_Violations          : Natural := 0;
+      Sources_With_Exempted_Violations : Natural := 0;
+      Ignored_Sources                  : Natural := 0;
+   end record;
 
 end Lkql_Checker.Diagnostics.Report;
