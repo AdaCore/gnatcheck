@@ -3,6 +3,7 @@ with "liblkqllang";
 with "liblktlang";
 with "gpr2";
 with "sarif_ada";
+with "xmlada_dom";
 
 project LKQL_Checker is
    type Build_Mode_Type is ("dev", "prod");

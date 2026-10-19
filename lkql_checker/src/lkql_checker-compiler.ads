@@ -8,6 +8,8 @@
 
 with Ada.Text_IO; use Ada.Text_IO;
 
+with DOM.Core;
+
 with GNAT.OS_Lib; use GNAT.OS_Lib;
 
 with GNATCOLL.OS.Process; use GNATCOLL.OS.Process;
@@ -218,6 +220,9 @@ package Lkql_Checker.Compiler is
    procedure XML_Print_Active_Restrictions (Indent_Level : Natural := 0);
    --  Similar to the previous one, but prints the active restrictions from the
    --  coding standard in the the XMP report file.
+
+   procedure Append_XML_Restrictions (Parent : DOM.Core.Node);
+   --  Append the active compiler restrictions as a rule element to ``Parent``.
 
    ------------------------------------------
    -- Routines for parametrized exemptions --

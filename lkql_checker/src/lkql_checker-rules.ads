@@ -13,6 +13,8 @@ with Ada.Strings.Unbounded;   use Ada.Strings.Unbounded;
 with Ada.Text_IO;             use Ada.Text_IO;
 with Ada.Unchecked_Deallocation;
 
+with DOM.Core;
+
 with GNATCOLL.JSON; use GNATCOLL.JSON;
 
 with Lkql_Checker.Ids;              use Lkql_Checker.Ids;
@@ -23,6 +25,8 @@ with Rule_Commands; use Rule_Commands;
 with System.Rident;
 
 package Lkql_Checker.Rules is
+
+   package DC renames DOM.Core;
 
    pragma Warnings (Off);
    package Rident is new System.Rident;
@@ -265,6 +269,9 @@ package Lkql_Checker.Rules is
      (Instance : Rule_Instance; Indent_Level : Natural := 0);
    --  Print the rule instance information following the XML file format.
 
+   procedure Append_XML_Rule (Instance : Rule_Instance; Parent : DC.Node);
+   --  Append the rule instance and its parameters to ``Parent`` as DOM nodes.
+
    ------------------------------------------
    -- Generic operations on rule instances --
    ------------------------------------------
@@ -322,6 +329,10 @@ package Lkql_Checker.Rules is
    procedure XML_Print_Rule_Instance
      (Instance : One_Integer_Parameter_Instance; Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Integer_Parameter_Instance; Parent : DC.Node);
+
    ---------------------------------------
    -- "One boolean parameter" instances --
    ---------------------------------------
@@ -357,6 +368,10 @@ package Lkql_Checker.Rules is
    procedure XML_Print_Rule_Instance
      (Instance : One_Boolean_Parameter_Instance; Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Boolean_Parameter_Instance; Parent : DC.Node);
+
    --------------------------------------
    -- "One string parameter" instances --
    --------------------------------------
@@ -390,6 +405,10 @@ package Lkql_Checker.Rules is
    overriding
    procedure XML_Print_Rule_Instance
      (Instance : One_String_Parameter_Instance; Indent_Level : Natural := 0);
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_String_Parameter_Instance; Parent : DC.Node);
 
    function Load_File
      (Instance                  : in out One_String_Parameter_Instance'Class;
@@ -460,6 +479,10 @@ package Lkql_Checker.Rules is
      (Instance     : One_Integer_Or_Booleans_Parameter_Instance;
       Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Integer_Or_Booleans_Parameter_Instance; Parent : DC.Node);
+
    -----------------------------------
    -- Identifier_Suffixes instances --
    -----------------------------------
@@ -501,6 +524,10 @@ package Lkql_Checker.Rules is
    overriding
    procedure XML_Print_Rule_Instance
      (Instance : Identifier_Suffixes_Instance; Indent_Level : Natural := 0);
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Suffixes_Instance; Parent : DC.Node);
 
    -----------------------------------
    -- Identifier_Prefixes instances --
@@ -544,6 +571,10 @@ package Lkql_Checker.Rules is
    procedure XML_Print_Rule_Instance
      (Instance : Identifier_Prefixes_Instance; Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Prefixes_Instance; Parent : DC.Node);
+
    ---------------------------------
    -- Identifier_Casing instances --
    ---------------------------------
@@ -583,6 +614,10 @@ package Lkql_Checker.Rules is
    procedure XML_Print_Rule_Instance
      (Instance : Identifier_Casing_Instance; Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Casing_Instance; Parent : DC.Node);
+
    ---------------------------
    -- Forbidden_* instances --
    ---------------------------
@@ -614,6 +649,9 @@ package Lkql_Checker.Rules is
    overriding
    procedure XML_Print_Rule_Instance
      (Instance : Forbidden_Instance; Indent_Level : Natural := 0);
+
+   overriding
+   procedure Append_XML_Rule (Instance : Forbidden_Instance; Parent : DC.Node);
 
    -----------------------------------------
    -- Silent_Exception_Handlers instances --
@@ -650,6 +688,10 @@ package Lkql_Checker.Rules is
      (Instance     : Silent_Exception_Handlers_Instance;
       Indent_Level : Natural := 0);
 
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Silent_Exception_Handlers_Instance; Parent : DC.Node);
+
    ----------------------
    -- Custom instances --
    ----------------------
@@ -680,6 +722,9 @@ package Lkql_Checker.Rules is
    overriding
    procedure XML_Print_Rule_Instance
      (Instance : Custom_Instance; Indent_Level : Natural := 0);
+
+   overriding
+   procedure Append_XML_Rule (Instance : Custom_Instance; Parent : DC.Node);
 
    ------------------------------
    -- Compiler-based instances --

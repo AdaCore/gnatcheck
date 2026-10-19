@@ -8,6 +8,8 @@ with Ada.Strings;       use Ada.Strings;
 with Ada.Strings.Fixed; use Ada.Strings.Fixed;
 with Ada.Strings.Maps;
 
+with DOM.Core.Elements; use DOM.Core.Elements;
+
 with GNAT.OS_Lib;
 
 with GNATCOLL.Utils; use GNATCOLL.Utils;
@@ -19,8 +21,13 @@ with Lkql_Checker.JSON_Utilities;     use Lkql_Checker.JSON_Utilities;
 with Lkql_Checker.Options;            use Lkql_Checker.Options;
 with Lkql_Checker.Output;             use Lkql_Checker.Output;
 with Lkql_Checker.Rules.Rule_Table;   use Lkql_Checker.Rules.Rule_Table;
+with Lkql_Checker.XML;                use Lkql_Checker.XML;
 
 package body Lkql_Checker.Rules is
+
+   subtype DOM_Elem is DC.Element;
+   --  Distinguish DOM elements from the unbounded string ``Element``
+   --  functions.
 
    --  ===== Local subprograms specs =====
 
@@ -87,6 +94,17 @@ package body Lkql_Checker.Rules is
 
    procedure Turn_Instance_Off (Instance : Rule_Instance_Access);
    --  Shortcut procedure to turn an instance off from its address
+
+   function Create_XML_Rule
+     (Instance : Rule_Instance'Class; Parent : DC.Node) return DOM_Elem;
+   --  Append a rule element with its identifying attributes to ``Parent``.
+
+   procedure Append_XML_Params
+     (Params : Optional_Unbounded_String;
+      Parent : DC.Node;
+      Prefix : String := "";
+      Suffix : String := "");
+   --  Append comma-separated parameter values as text elements.
 
    function XML_Head (Instance : Rule_Instance'Class) return String
    is (if Instance.Is_Alias
@@ -627,6 +645,41 @@ package body Lkql_Checker.Rules is
          end loop;
       end if;
    end Print_XML_Params;
+
+   ---------------------
+   -- Create_XML_Rule --
+   ---------------------
+
+   function Create_XML_Rule
+     (Instance : Rule_Instance'Class; Parent : DC.Node) return DOM_Elem
+   is
+      Rule : constant DOM_Elem := Add_Element (Parent, "rule");
+   begin
+      if Instance.Is_Alias then
+         Set_Attribute (Rule, "alias", Instance_Name (Instance));
+         Set_Attribute (Rule, "of", Rule_Name (Instance));
+      else
+         Set_Attribute (Rule, "id", Rule_Name (Instance));
+      end if;
+      return Rule;
+   end Create_XML_Rule;
+
+   -----------------------
+   -- Append_XML_Params --
+   -----------------------
+
+   procedure Append_XML_Params
+     (Params : Optional_Unbounded_String;
+      Parent : DC.Node;
+      Prefix : String := "";
+      Suffix : String := "") is
+   begin
+      if Params.Is_Set then
+         for S of String_Vector'(Split (To_String (Params.Value), ',')) loop
+            Add_Element (Parent, "parameter", Prefix & S & Suffix);
+         end loop;
+      end if;
+   end Append_XML_Params;
 
    ------------------------
    -- Process_String_Arg --
@@ -4192,6 +4245,224 @@ package body Lkql_Checker.Rules is
 
       XML_Report (XML_Foot, Indent_Level);
    end XML_Print_Rule_Instance;
+
+   ---------------------
+   -- Append_XML_Rule --
+   ---------------------
+
+   procedure Append_XML_Rule (Instance : Rule_Instance; Parent : DC.Node) is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+      pragma Unreferenced (Rule);
+   begin
+      null;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Integer_Parameter_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      if Instance.Param /= Integer'First then
+         Add_Element (Rule, "parameter", Image (Instance.Param));
+      end if;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Boolean_Parameter_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      if Instance.Param = On then
+         Add_Element
+           (Rule, "parameter", Param_Name (All_Rules (Instance.Rule), 2));
+      end if;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_String_Parameter_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      if Instance.Param.Is_Set then
+         Add_Element (Rule, "parameter", To_String (Instance.Param.Value));
+      end if;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : One_Integer_Or_Booleans_Parameter_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      if Instance.Integer_Param /= Integer'First then
+         Add_Element (Rule, "parameter", Image (Instance.Integer_Param));
+      end if;
+
+      for J in Instance.Boolean_Params'Range loop
+         if Instance.Boolean_Params (J) = On then
+            Add_Element
+              (Rule, "parameter", Param_Name (All_Rules (Instance.Rule), J));
+         end if;
+      end loop;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Prefixes_Instance; Parent : DC.Node)
+   is
+      Rule             : constant DOM_Elem :=
+        Create_XML_Rule (Instance, Parent);
+      Prefix_Specified : Boolean := False;
+
+      procedure Add_Param (Param : String; Prefix : Optional_Unbounded_String);
+      --  Append the value ``Prefix`` for parameter ``Param`` if set.
+
+      ---------------
+      -- Add_Param --
+      ---------------
+
+      procedure Add_Param (Param : String; Prefix : Optional_Unbounded_String)
+      is
+      begin
+         if Prefix.Is_Set then
+            Add_Element
+              (Rule, "parameter", Param & "=" & To_String (Prefix.Value));
+            Prefix_Specified := True;
+         end if;
+      end Add_Param;
+   begin
+      Add_Param ("Type", Instance.Type_Prefix);
+      Add_Param ("Concurrent", Instance.Concurrent_Prefix);
+      Add_Param ("Access", Instance.Access_Prefix);
+      Add_Param ("Class_Access", Instance.Class_Access_Prefix);
+      Add_Param ("Subprogram_Access", Instance.Subprogram_Access_Prefix);
+      Add_Param ("Constant", Instance.Constant_Prefix);
+      Add_Param ("Exception", Instance.Exception_Prefix);
+      Add_Param ("Enum", Instance.Enum_Prefix);
+      Add_Param ("Derived", Instance.Derived_Prefix);
+
+      --  We have to print out Exclusive parameter, but this would make sense
+      --  only if at least one prefix is specified.
+      if Prefix_Specified and then Instance.Exclusive /= Off then
+         Add_Element (Rule, "parameter", "Exclusive");
+      end if;
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Suffixes_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+
+      procedure Add_Param (Param : String; Suffix : Optional_Unbounded_String);
+      --  Append the value ``Suffix`` for parameter ``Param`` if set.
+
+      ---------------
+      -- Add_Param --
+      ---------------
+
+      procedure Add_Param (Param : String; Suffix : Optional_Unbounded_String)
+      is
+      begin
+         if Suffix.Is_Set then
+            Add_Element
+              (Rule, "parameter", Param & "=" & To_String (Suffix.Value));
+         end if;
+      end Add_Param;
+   begin
+      if Instance.Default = On then
+         Add_Element (Rule, "parameter", "Default");
+      end if;
+
+      Add_Param ("Type_Suffix", Instance.Type_Suffix);
+
+      if Instance.Access_Suffix.Is_Set then
+         Add_Element
+           (Rule,
+            "parameter",
+            "Access_Suffix="
+            & To_String (Instance.Access_Suffix.Value)
+            & (if Instance.Access_Access_Suffix.Is_Set
+               then "(" & To_String (Instance.Access_Access_Suffix.Value) & ")"
+               else ""));
+      end if;
+
+      Add_Param ("Class_Subtype_Suffix", Instance.Class_Subtype_Suffix);
+      Add_Param ("Class_Access_Suffix", Instance.Class_Access_Suffix);
+      Add_Param ("Constant_Suffix", Instance.Constant_Suffix);
+      Add_Param ("Renaming_Suffix", Instance.Renaming_Suffix);
+      Add_Param ("Access_Obj_Suffix", Instance.Access_Obj_Suffix);
+      Add_Param ("Interrupt_Suffix", Instance.Interrupt_Suffix);
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Identifier_Casing_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+
+      procedure Add_Param (Param : String; Casing : Optional_Unbounded_String);
+      --  Append the value ``Casing`` for parameter ``Param`` if set.
+
+      ---------------
+      -- Add_Param --
+      ---------------
+
+      procedure Add_Param (Param : String; Casing : Optional_Unbounded_String)
+      is
+      begin
+         if Casing.Is_Set then
+            Add_Element
+              (Rule, "parameter", Param & "=" & To_String (Casing.Value));
+         end if;
+      end Add_Param;
+   begin
+      Add_Param ("Type", Instance.Type_Casing);
+      Add_Param ("Enum", Instance.Enum_Casing);
+      Add_Param ("Constant", Instance.Constant_Casing);
+      Add_Param ("Exception", Instance.Exception_Casing);
+      Add_Param ("Others", Instance.Others_Casing);
+
+      Append_XML_Params (Instance.Exclude, Rule, Prefix => "Exclude=");
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule (Instance : Forbidden_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      if Instance.All_Flag = On then
+         Add_Element (Rule, "parameter", "ALL");
+      else
+         Append_XML_Params (Instance.Forbidden, Rule);
+      end if;
+      Append_XML_Params (Instance.Allowed, Rule, "-");
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule
+     (Instance : Silent_Exception_Handlers_Instance; Parent : DC.Node)
+   is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      Append_XML_Params (Instance.Subprograms, Rule);
+      Append_XML_Params (Instance.Subprogram_Regexps, Rule, """", """");
+   end Append_XML_Rule;
+
+   overriding
+   procedure Append_XML_Rule (Instance : Custom_Instance; Parent : DC.Node) is
+      Rule : constant DOM_Elem := Create_XML_Rule (Instance, Parent);
+   begin
+      for Arg of Instance.Arguments loop
+         Add_Element
+           (Rule,
+            "parameter",
+            To_String (Arg.Name) & "=" & To_String (Arg.Value));
+      end loop;
+   end Append_XML_Rule;
 
    ---------------
    -- Load_File --
