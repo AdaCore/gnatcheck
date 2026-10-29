@@ -366,7 +366,7 @@ package body Lkql_Checker.Output is
            (Tool_Args.Text_Report_File_Path, Out_File, Report_File);
       end if;
 
-      if Tool_Args.XML_Report_Enabled then
+      if Tool_Args.XML_Report_Enabled and then In_Aggregate_Project then
          Open_Or_Create
            (Tool_Args.XML_Report_File_Path, Out_File, XML_Report_File);
       end if;

@@ -996,7 +996,7 @@ package body Lkql_Checker.Projects is
          end if;
       end if;
 
-      Lkql_Checker.Diagnostics.Report.Print_Report_Header;
+      Lkql_Checker.Diagnostics.Report.Print_Report_Header (XML => True);
 
       if Tool_Args.Text_Report_Enabled then
          Report ("");

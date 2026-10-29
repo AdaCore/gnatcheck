@@ -725,13 +725,25 @@ package body Lkql_Checker is
             --  Finalize exemptions and compute report statistics
             Report_Statistics := Prepare_Reports (Collector);
 
+            --  Create auxiliary report files, listing analyzed sources and
+            --  active rules.
+            Create_Auxiliary_Report_Files (Report_Statistics);
+
             --  If required, show non-exempted diagnostics on standard error
             if Tool_Args.Brief_Mode or not Tool_Args.Quiet_Mode then
                Print_Out_Diagnostics (Collector);
             end if;
 
-            --  Generate XML and textual reports
+            --  Generate the text report from the prepared results
             Generate_Qualification_Report (Collector, Report_Statistics);
+
+            --  Generate the XML report when requested
+            if Tool_Args.XML_Report_Enabled then
+               Generate_XML_Report
+                 (Collector,
+                  Report_Statistics,
+                  Tool_Args.XML_Report_File_Path);
+            end if;
 
             Lkql_Checker.Output.Close_Report_Files;
 

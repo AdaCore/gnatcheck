@@ -265,10 +265,6 @@ package Lkql_Checker.Rules is
    --  the rules that have parameters this procedure should be rewritten to
    --  print out actual parameter settings.
 
-   procedure XML_Print_Rule_Instance
-     (Instance : Rule_Instance; Indent_Level : Natural := 0);
-   --  Print the rule instance information following the XML file format.
-
    procedure Append_XML_Rule (Instance : Rule_Instance; Parent : DC.Node);
    --  Append the rule instance and its parameters to ``Parent`` as DOM nodes.
 
@@ -326,10 +322,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : One_Integer_Parameter_Instance; Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : One_Integer_Parameter_Instance; Parent : DC.Node);
 
@@ -365,10 +357,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : One_Boolean_Parameter_Instance; Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : One_Boolean_Parameter_Instance; Parent : DC.Node);
 
@@ -401,10 +389,6 @@ package Lkql_Checker.Rules is
      (Instance     : One_String_Parameter_Instance;
       Rule_File    : File_Type;
       Indent_Level : Natural := 0);
-
-   overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : One_String_Parameter_Instance; Indent_Level : Natural := 0);
 
    overriding
    procedure Append_XML_Rule
@@ -475,11 +459,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance     : One_Integer_Or_Booleans_Parameter_Instance;
-      Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : One_Integer_Or_Booleans_Parameter_Instance; Parent : DC.Node);
 
@@ -520,10 +499,6 @@ package Lkql_Checker.Rules is
      (Instance     : Identifier_Suffixes_Instance;
       Rule_File    : File_Type;
       Indent_Level : Natural := 0);
-
-   overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : Identifier_Suffixes_Instance; Indent_Level : Natural := 0);
 
    overriding
    procedure Append_XML_Rule
@@ -568,10 +543,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : Identifier_Prefixes_Instance; Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : Identifier_Prefixes_Instance; Parent : DC.Node);
 
@@ -611,10 +582,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : Identifier_Casing_Instance; Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : Identifier_Casing_Instance; Parent : DC.Node);
 
@@ -645,10 +612,6 @@ package Lkql_Checker.Rules is
      (Instance     : Forbidden_Instance;
       Rule_File    : File_Type;
       Indent_Level : Natural := 0);
-
-   overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : Forbidden_Instance; Indent_Level : Natural := 0);
 
    overriding
    procedure Append_XML_Rule (Instance : Forbidden_Instance; Parent : DC.Node);
@@ -684,11 +647,6 @@ package Lkql_Checker.Rules is
       Indent_Level : Natural := 0);
 
    overriding
-   procedure XML_Print_Rule_Instance
-     (Instance     : Silent_Exception_Handlers_Instance;
-      Indent_Level : Natural := 0);
-
-   overriding
    procedure Append_XML_Rule
      (Instance : Silent_Exception_Handlers_Instance; Parent : DC.Node);
 
@@ -718,10 +676,6 @@ package Lkql_Checker.Rules is
      (Instance     : Custom_Instance;
       Rule_File    : File_Type;
       Indent_Level : Natural := 0);
-
-   overriding
-   procedure XML_Print_Rule_Instance
-     (Instance : Custom_Instance; Indent_Level : Natural := 0);
 
    overriding
    procedure Append_XML_Rule (Instance : Custom_Instance; Parent : DC.Node);

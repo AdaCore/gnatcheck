@@ -217,10 +217,6 @@ package Lkql_Checker.Compiler is
    --  redirecting the standard error to the given Output_File, to be used by
    --  Analyze_Output.
 
-   procedure XML_Print_Active_Restrictions (Indent_Level : Natural := 0);
-   --  Similar to the previous one, but prints the active restrictions from the
-   --  coding standard in the the XMP report file.
-
    procedure Append_XML_Restrictions (Parent : DOM.Core.Node);
    --  Append the active compiler restrictions as a rule element to ``Parent``.
 

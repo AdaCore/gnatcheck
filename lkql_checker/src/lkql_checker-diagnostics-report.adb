@@ -10,15 +10,21 @@ with Ada.Containers.Hashed_Sets;
 with Ada.Directories;           use Ada.Directories;
 with Ada.Environment_Variables; use Ada.Environment_Variables;
 with Ada.Exceptions;
+with Ada.IO_Exceptions;
 with Ada.Strings;               use Ada.Strings;
 with Ada.Strings.Fixed;         use Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;     use Ada.Strings.Unbounded;
 with Ada.Text_IO;               use Ada.Text_IO;
 
+with DOM.Core;          use DOM.Core;
+with DOM.Core.Elements; use DOM.Core.Elements;
+with DOM.Core.Nodes;    use DOM.Core.Nodes;
+
 with GNAT.Calendar.Time_IO; use GNAT.Calendar.Time_IO;
 with GNAT.OS_Lib;           use GNAT.OS_Lib;
 with GNAT.SHA256;
 
+with GNATCOLL.OS.FS;
 with GNATCOLL.VFS; use GNATCOLL.VFS;
 
 with Lkql_Checker.Compiler;               use Lkql_Checker.Compiler;
@@ -31,6 +37,7 @@ with Lkql_Checker.Rules;                  use Lkql_Checker.Rules;
 with Lkql_Checker.Rules.Rule_Table;       use Lkql_Checker.Rules.Rule_Table;
 with Lkql_Checker.Source_Table;           use Lkql_Checker.Source_Table;
 with Lkql_Checker.String_Utilities;       use Lkql_Checker.String_Utilities;
+with Lkql_Checker.XML;                    use Lkql_Checker.XML;
 
 with Rule_Commands;
 
@@ -68,10 +75,27 @@ package body Lkql_Checker.Diagnostics.Report is
    procedure Copy_User_Info;
    --  Copies into the report file the text from user-provided file.
 
-   procedure Print_Active_Rules_File;
-   --  Prints the reference to the (actual argument or artificially
-   --  created) file that contains the list of all the rules that are
-   --  active for the given checker run.
+   function Auxiliary_List_File_Path (Suffix : String) return String
+   is (Containing_Directory
+         (if Tool_Args.Text_Report_Enabled
+          then Tool_Args.Text_Report_File_Path
+          else Tool_Args.XML_Report_File_Path)
+       & Directory_Separator
+       & Auxiliary_List_File_Name (Suffix));
+   --  Locate an auxiliary file beside the report that determines its name.
+
+   function Active_Rules_File_Name return String
+   is (if not Individual_Rules_Set
+         and then Legacy_Rule_File_Name /= Null_Unbounded_String
+       then To_String (Legacy_Rule_File_Name)
+       else Auxiliary_List_File_Name (Rule_List_File_Name_Str));
+   --  Return the original rule file name or the generated rule list name.
+
+   procedure Create_Active_Rules_File;
+   --  Create the auxiliary rule list unless an existing rule file is used.
+
+   procedure Create_Source_List_File (Ignored : Boolean := False);
+   --  Create the auxiliary list of processed or ignored sources.
 
    procedure Print_Argument_Files_Summary
      (Checked_Sources                  : Natural;
@@ -96,19 +120,6 @@ package body Lkql_Checker.Diagnostics.Report is
    --  Print_Only_Exempted_Violations controls whether exempted or
    --  non-exempted rule violations are printed.
 
-   procedure Print_File_List_File;
-   --  Prints the reference to the (actual argument or artificially
-   --  created) file that contains the list of all the files passed to
-   --  the checker.
-
-   procedure Print_Ignored_File_List_File (Ignored_Sources : Natural);
-   --  Prints the reference to the artificially created file that
-   --  contains the list of files passed to the checker that have not
-   --  been processed because '--ignore=...' option. Note that it can
-   --  be different from the list provided by '--ignore=...' option -
-   --  this list contains only the existing files that have been passed
-   --  as tool argument sources.
-
    function Get_Command_Line return String;
    --  Get the command line that has been used to spawn the process.
 
@@ -129,11 +140,6 @@ package body Lkql_Checker.Diagnostics.Report is
    procedure Print_Violation_Summary;
    --  Prints the total numbers of: non-exempted violations, exempted
    --  violations, exemption warnings and compiler errors.
-
-   procedure XML_Report_Diagnostic (Diag : Diagnostic; Short_Report : Boolean);
-   --  Prints into XML report file the information from the diagnostic.
-   --  The boolean parameter is used to define the needed indentation
-   --  level.
 
    function Strip_Tag (Diag : String) return String;
    --  Strip trailing GNAT tag following the format " [-gnat<x>]", if
@@ -296,10 +302,6 @@ package body Lkql_Checker.Diagnostics.Report is
          if Tool_Args.Text_Report_Enabled then
             Text_Report (Line_Buf (1 .. Line_Len));
          end if;
-
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report (Line_Buf (1 .. Line_Len), 1);
-         end if;
       end loop;
 
       Close (User_File);
@@ -322,43 +324,6 @@ package body Lkql_Checker.Diagnostics.Report is
          Print (Ada.Exceptions.Exception_Information (E));
    end Copy_User_Info;
 
-   ----------------
-   -- Escape_XML --
-   ----------------
-
-   function Escape_XML (S : String) return String is
-      Result : Unbounded_String;
-   begin
-      for C of S loop
-         case C is
-            when '&'                   =>
-               Append (Result, "&amp;");
-
-            when '<'                   =>
-               Append (Result, "&lt;");
-
-            when '>'                   =>
-               Append (Result, "&gt;");
-
-            when '"'                   =>
-               Append (Result, "&quot;");
-
-            when ASCII.NUL .. ASCII.US =>
-               declare
-                  Img : constant String := Integer'Image (Character'Pos (C));
-               begin
-                  Append
-                    (Result, "&#" & Img (Img'First + 1 .. Img'Last) & ";");
-               end;
-
-            when others                =>
-               Append (Result, C);
-         end case;
-      end loop;
-
-      return To_String (Result);
-   end Escape_XML;
-
    -----------------------------------
    -- Generate_Qualification_Report --
    -----------------------------------
@@ -366,29 +331,28 @@ package body Lkql_Checker.Diagnostics.Report is
    procedure Generate_Qualification_Report
      (Collector : in out Diagnostic_Collector; Stats : Statistics) is
    begin
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("<?xml version=""1.0""?>");
-         XML_Report_No_EOL ("<gnatcheck-report");
-
-         if Checker_Prj.Is_Specified then
-            XML_Report
-              (" project="""
-               & (if GPR_Args.Aggregated_Project
-                  then To_String (GPR_Args.Aggregate_Subproject.Get)
-                  else Checker_Prj.Source_Prj)
-               & """>");
-         else
-            XML_Report (">");
-         end if;
+      if not Tool_Args.Text_Report_Enabled then
+         return;
       end if;
 
-      --  OVERVIEW
+      --  Full reports start with run metadata, references to the auxiliary
+      --  files already created, and source and diagnostic summaries.
 
       if not Tool_Args.Short_Report then
          Print_Report_Header;
-         Print_Active_Rules_File;
-         Print_File_List_File;
-         Print_Ignored_File_List_File (Stats.Ignored_Sources);
+         Report_No_EOL ("coding standard   : ");
+         Text_Report (Active_Rules_File_Name);
+         Report_No_EOL ("list of sources   : ");
+         Text_Report (Auxiliary_List_File_Name (Source_List_File_Name_Str));
+         Report_EOL;
+
+         if Stats.Ignored_Sources > 0 then
+            Report_No_EOL ("list of ignored sources   : ");
+            Text_Report
+              (Auxiliary_List_File_Name (Ignored_Source_List_File_Name_Str));
+            Report_EOL;
+         end if;
+
          Print_Argument_Files_Summary
            (Stats.Checked_Sources,
             Stats.Unverified_Sources,
@@ -396,194 +360,94 @@ package body Lkql_Checker.Diagnostics.Report is
             Stats.Sources_With_Violations,
             Stats.Sources_With_Exempted_Violations,
             Stats.Ignored_Sources);
-
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-         end if;
-
+         Report_EOL;
          Print_Violation_Summary;
-
-         --  2. DETECTED EXEMPTED RULE VIOLATIONS
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-            Text_Report ("2. Exempted Coding Standard Violations");
-            Report_EOL;
-         end if;
-
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report ("<violations>");
-         end if;
+         Report_EOL;
+         Text_Report ("2. Exempted Coding Standard Violations");
+         Report_EOL;
       end if;
+
+      --  Keep exempted violations separate from the remaining diagnostics,
+      --  with their justifications printed beside each violation.
 
       if Detected_Exempted_Violations > 0 then
          Print_Diagnostics
            (Collector,
             Filter                         =>
-              [Rule_Violation    => True,
-               Exemption_Warning => False,
-               Compiler_Error    => False,
-               Internal_Error    => False],
+              [Rule_Violation => True, others => False],
             Print_Only_Exempted_Violations => True);
-
       else
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report ("no exempted violations detected", 1);
-         end if;
-
-         if not Tool_Args.Short_Report and then Tool_Args.XML_Report_Enabled
-         then
-            XML_Report ("no exempted violations detected", 1);
-         end if;
+         Text_Report ("no exempted violations detected", 1);
       end if;
 
+      --  Emit the remaining categories in qualification-report order. Short
+      --  reports omit section headings but retain diagnostics and messages
+      --  identifying empty categories.
+
       if not Tool_Args.Short_Report then
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-            Text_Report ("3. Non-exempted Coding Standard Violations");
-            Report_EOL;
-         end if;
+         Report_EOL;
+         Text_Report ("3. Non-exempted Coding Standard Violations");
+         Report_EOL;
       end if;
 
       if Detected_Non_Exempted_Violations > 0 then
          Print_Diagnostics
-           (Collector,
-            Filter =>
-              [Rule_Violation    => True,
-               Exemption_Warning => False,
-               Compiler_Error    => False,
-               Internal_Error    => False]);
-
+           (Collector, Filter => [Rule_Violation => True, others => False]);
       else
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report ("no non-exempted violations detected", 1);
-         end if;
-
-         if not Tool_Args.Short_Report and then Tool_Args.XML_Report_Enabled
-         then
-            XML_Report ("no non-exempted violations detected", 1);
-         end if;
+         Text_Report ("no non-exempted violations detected", 1);
       end if;
 
       if not Tool_Args.Short_Report then
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-            Text_Report ("4. Rule exemption problems");
-            Report_EOL;
-         end if;
+         Report_EOL;
+         Text_Report ("4. Rule exemption problems");
+         Report_EOL;
       end if;
 
       if Detected_Exemption_Warning > 0 then
          Print_Diagnostics
-           (Collector,
-            Filter =>
-              [Rule_Violation    => False,
-               Exemption_Warning => True,
-               Compiler_Error    => False,
-               Internal_Error    => False]);
-
+           (Collector, Filter => [Exemption_Warning => True, others => False]);
       else
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report ("no rule exemption problems detected", 1);
-         end if;
-
-         if not Tool_Args.Short_Report and then Tool_Args.XML_Report_Enabled
-         then
-            XML_Report ("no rule exemption problems detected", 1);
-         end if;
-
+         Text_Report ("no rule exemption problems detected", 1);
       end if;
 
       if not Tool_Args.Short_Report then
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-            Text_Report ("5. Language violations");
-            Report_EOL;
-         end if;
+         Report_EOL;
+         Text_Report ("5. Language violations");
+         Report_EOL;
       end if;
 
       if Detected_Compiler_Error > 0 then
          Print_Diagnostics
-           (Collector,
-            Filter =>
-              [Rule_Violation    => False,
-               Exemption_Warning => False,
-               Compiler_Error    => True,
-               Internal_Error    => False]);
-
+           (Collector, Filter => [Compiler_Error => True, others => False]);
       else
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report ("no language violations detected", 1);
-         end if;
-
-         if not Tool_Args.Short_Report and then Tool_Args.XML_Report_Enabled
-         then
-            XML_Report ("no language violations detected", 1);
-         end if;
+         Text_Report ("no language violations detected", 1);
       end if;
 
       if not Tool_Args.Short_Report then
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-            Text_Report ("6. Gnatcheck internal errors");
-            Report_EOL;
-         end if;
+         Report_EOL;
+         Text_Report ("6. Gnatcheck internal errors");
+         Report_EOL;
       end if;
 
       if Detected_Internal_Error > 0 then
          Print_Diagnostics
-           (Collector,
-            Filter =>
-              [Rule_Violation    => False,
-               Exemption_Warning => False,
-               Compiler_Error    => False,
-               Internal_Error    => True]);
-
+           (Collector, Filter => [Internal_Error => True, others => False]);
       else
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report ("no internal error detected", 1);
-         end if;
-
-         if not Tool_Args.Short_Report and then Tool_Args.XML_Report_Enabled
-         then
-            XML_Report ("no internal error detected", 1);
-         end if;
+         Text_Report ("no internal error detected", 1);
       end if;
 
-      --  User-defined part
+      --  Append user-supplied text only to full reports. Short reports end
+      --  after the diagnostic categories.
 
       if not Tool_Args.Short_Report then
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report ("</violations>");
-         end if;
-
-         if Tool_Args.Text_Report_Enabled then
-            Report_EOL;
-         end if;
+         Report_EOL;
 
          if User_Info_File /= null then
-            if Tool_Args.Text_Report_Enabled then
-               Text_Report ("7. Additional Information");
-               Report_EOL;
-            end if;
-
-            if Tool_Args.XML_Report_Enabled then
-               XML_Report ("<additional-information>");
-            end if;
-
+            Text_Report ("7. Additional Information");
+            Report_EOL;
             Copy_User_Info;
-
-            if Tool_Args.Text_Report_Enabled then
-               Report_EOL;
-            end if;
-
-            if Tool_Args.XML_Report_Enabled then
-               XML_Report ("</additional-information>");
-            end if;
+            Report_EOL;
          end if;
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("</gnatcheck-report>");
       end if;
    end Generate_Qualification_Report;
 
@@ -640,120 +504,101 @@ package body Lkql_Checker.Diagnostics.Report is
       return Compute_Statistics (Collector);
    end Prepare_Reports;
 
-   -----------------------------
-   -- Print_Active_Rules_File --
-   -----------------------------
+   -----------------------------------
+   -- Create_Auxiliary_Report_Files --
+   -----------------------------------
 
-   procedure Print_Active_Rules_File is
-      Rule_List_File : Ada.Text_IO.File_Type;
+   procedure Create_Auxiliary_Report_Files (Stats : Statistics) is
    begin
-      if Tool_Args.Text_Report_Enabled then
-         Report_No_EOL ("coding standard   : ");
-      end if;
+      if not Tool_Args.Short_Report then
+         Create_Active_Rules_File;
+         Create_Source_List_File;
 
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report_No_EOL
-           ("<coding-standard from-file=""", Indent_Level => 1);
+         if Stats.Ignored_Sources > 0 then
+            Create_Source_List_File (Ignored => True);
+         end if;
       end if;
+   end Create_Auxiliary_Report_Files;
 
+   ------------------------------
+   -- Create_Active_Rules_File --
+   ------------------------------
+
+   procedure Create_Active_Rules_File is
+      File : File_Type;
+   begin
       if not Individual_Rules_Set
         and then Legacy_Rule_File_Name /= Null_Unbounded_String
       then
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report (To_String (Legacy_Rule_File_Name));
-         end if;
-
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report (To_String (Legacy_Rule_File_Name) & """>");
-         end if;
-      else
-         --  Creating the list of active rules
-
-         declare
-            Full_Rule_List_File_Name : constant String :=
-              (if Tool_Args.Text_Report_File_Path /= ""
-               then Containing_Directory (Tool_Args.Text_Report_File_Path)
-               else Containing_Directory (Tool_Args.XML_Report_File_Path))
-              & Directory_Separator
-              & Auxiliary_List_File_Name (Rule_List_File_Name_Str);
-
-         begin
-            if Is_Regular_File (Full_Rule_List_File_Name) then
-               Open (Rule_List_File, Out_File, Full_Rule_List_File_Name);
-            else
-               Create (Rule_List_File, Out_File, Full_Rule_List_File_Name);
-            end if;
-
-            for Cursor in All_Rule_Instances.Iterate loop
-               Print_Rule_Instance_To_File
-                 (All_Rule_Instances (Cursor).all, Rule_List_File);
-               New_Line (Rule_List_File);
-            end loop;
-
-            --  Compiler-made checks:
-
-            if Use_gnaty_Option then
-               New_Line (Rule_List_File);
-               Put_Line (Rule_List_File, "-- Compiler style checks:");
-               Put (Rule_List_File, "+RStyle_Checks : ");
-               Put_Line (Rule_List_File, Get_Specified_Style_Option);
-            end if;
-
-            if Use_gnatw_Option then
-               New_Line (Rule_List_File);
-               Put_Line (Rule_List_File, "--  Compiler warnings:");
-               Put (Rule_List_File, "+RWarnings : ");
-               Put_Line (Rule_List_File, Get_Specified_Warning_Option);
-            end if;
-
-            if Check_Restrictions then
-               New_Line (Rule_List_File);
-               Put_Line (Rule_List_File, "--  Compiler restrictions:");
-               Print_Active_Restrictions_To_File (Rule_List_File);
-            end if;
-
-            Close (Rule_List_File);
-
-            if Tool_Args.Text_Report_Enabled then
-               Text_Report
-                 (Auxiliary_List_File_Name (Rule_List_File_Name_Str));
-            end if;
-
-            if Tool_Args.XML_Report_Enabled then
-               XML_Report
-                 (Auxiliary_List_File_Name (Rule_List_File_Name_Str) & """>");
-            end if;
-         end;
+         return;
       end if;
 
-      if Tool_Args.XML_Report_Enabled then
-         for Cursor in All_Rule_Instances.Iterate loop
-            XML_Print_Rule_Instance (All_Rule_Instances (Cursor).all, 2);
-         end loop;
+      Create
+        (File, Out_File, Auxiliary_List_File_Path (Rule_List_File_Name_Str));
 
-         if Use_gnaty_Option then
-            XML_Report ("<rule id=""Style_Checks"">", Indent_Level => 2);
-            XML_Report
-              ("<parameter>" & Get_Specified_Style_Option & "</parameter>",
-               Indent_Level => 3);
-            XML_Report ("</rule>", Indent_Level => 2);
-         end if;
+      for Instance of All_Rule_Instances loop
+         Print_Rule_Instance_To_File (Instance.all, File);
+         New_Line (File);
+      end loop;
 
-         if Use_gnatw_Option then
-            XML_Report ("<rule id=""Warnings"">", Indent_Level => 2);
-            XML_Report
-              ("<parameter>" & Get_Specified_Warning_Option & "</parameter>",
-               Indent_Level => 3);
-            XML_Report ("</rule>", Indent_Level => 2);
-         end if;
-
-         if Check_Restrictions then
-            XML_Print_Active_Restrictions (2);
-         end if;
-
-         XML_Report ("</coding-standard>", Indent_Level => 1);
+      if Use_gnaty_Option then
+         New_Line (File);
+         Put_Line (File, "-- Compiler style checks:");
+         Put (File, "+RStyle_Checks : ");
+         Put_Line (File, Get_Specified_Style_Option);
       end if;
-   end Print_Active_Rules_File;
+
+      if Use_gnatw_Option then
+         New_Line (File);
+         Put_Line (File, "--  Compiler warnings:");
+         Put (File, "+RWarnings : ");
+         Put_Line (File, Get_Specified_Warning_Option);
+      end if;
+
+      if Check_Restrictions then
+         New_Line (File);
+         Put_Line (File, "--  Compiler restrictions:");
+         Print_Active_Restrictions_To_File (File);
+      end if;
+
+      Close (File);
+   exception
+      when others =>
+         if Is_Open (File) then
+            Close (File);
+         end if;
+         raise;
+   end Create_Active_Rules_File;
+
+   -----------------------------
+   -- Create_Source_List_File --
+   -----------------------------
+
+   procedure Create_Source_List_File (Ignored : Boolean := False) is
+      File : File_Type;
+   begin
+      Create
+        (File,
+         Out_File,
+         Auxiliary_List_File_Path
+           (if Ignored
+            then Ignored_Source_List_File_Name_Str
+            else Source_List_File_Name_Str));
+
+      for SF in First_SF_Id .. Last_Argument_Source loop
+         if (Source_Info (SF) = Ignore_Unit) = Ignored then
+            Put_Line (File, Short_Source_Name (SF));
+         end if;
+      end loop;
+
+      Close (File);
+   exception
+      when others =>
+         if Is_Open (File) then
+            Close (File);
+         end if;
+         raise;
+   end Create_Source_List_File;
 
    ----------------------------------
    -- Print_Argument_Files_Summary --
@@ -794,41 +639,6 @@ package body Lkql_Checker.Diagnostics.Report is
          Text_Report
            ("ignored sources                       :" & Ignored_Sources'Img,
             1);
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("<summary>");
-
-         XML_Report
-           ("<fully-compliant-sources>"
-            & Image (Fully_Compliant_Sources)
-            & "</fully-compliant-sources>",
-            Indent_Level => 1);
-
-         XML_Report
-           ("<sources-with-exempted-violations-only>"
-            & Image (Sources_With_Exempted_Violations)
-            & "</sources-with-exempted-violations-only>",
-            Indent_Level => 1);
-
-         XML_Report
-           ("<sources-with-non-exempted-violations>"
-            & Image (Sources_With_Violations)
-            & "</sources-with-non-exempted-violations>",
-            Indent_Level => 1);
-
-         XML_Report
-           ("<unverified-sources>"
-            & Image (Unverified_Sources)
-            & "</unverified-sources>",
-            Indent_Level => 1);
-
-         XML_Report
-           ("<total-sources>"
-            & Image (Integer (Last_Argument_Source))
-            & "</total-sources>",
-            Indent_Level => 1);
-
       end if;
 
       pragma
@@ -911,10 +721,6 @@ package body Lkql_Checker.Diagnostics.Report is
                   Text_Report ("(" & To_String (Diag.Justification) & ")", 1);
                end if;
             end if;
-
-            if Tool_Args.XML_Report_Enabled then
-               XML_Report_Diagnostic (Diag, Tool_Args.Short_Report);
-            end if;
          end if;
       end Print_Specified_Diagnostics;
 
@@ -922,155 +728,6 @@ package body Lkql_Checker.Diagnostics.Report is
       Collector.All_Error_Messages.Iterate
         (Print_Specified_Diagnostics'Access);
    end Print_Diagnostics;
-
-   --------------------------
-   -- Print_File_List_File --
-   --------------------------
-
-   procedure Print_File_List_File is
-      Source_List_File : Ada.Text_IO.File_Type;
-   begin
-      if Tool_Args.Text_Report_Enabled then
-         Report_No_EOL ("list of sources   : ");
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report_No_EOL ("<sources from-file=""", Indent_Level => 1);
-      end if;
-
-      --  Creating the list of processed sources
-
-      declare
-         Full_Source_List_File_Name : constant String :=
-           (if Tool_Args.Text_Report_File_Path /= ""
-            then Containing_Directory (Tool_Args.Text_Report_File_Path)
-            else Containing_Directory (Tool_Args.XML_Report_File_Path))
-           & Directory_Separator
-           & Auxiliary_List_File_Name (Source_List_File_Name_Str);
-
-      begin
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report
-              (Auxiliary_List_File_Name (Source_List_File_Name_Str) & """>");
-         end if;
-
-         if Is_Regular_File (Full_Source_List_File_Name) then
-            Open (Source_List_File, Out_File, Full_Source_List_File_Name);
-         else
-            Create (Source_List_File, Out_File, Full_Source_List_File_Name);
-         end if;
-
-         for SF in First_SF_Id .. Last_Argument_Source loop
-            if Source_Info (SF) /= Ignore_Unit then
-               Put_Line (Source_List_File, Short_Source_Name (SF));
-            end if;
-         end loop;
-
-         Close (Source_List_File);
-
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report (Auxiliary_List_File_Name (Source_List_File_Name_Str));
-         end if;
-      end;
-
-      if Tool_Args.Text_Report_Enabled then
-         Report_EOL;
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         for SF in First_SF_Id .. Last_Argument_Source loop
-            if Tool_Args.XML_Report_Enabled
-              and then Source_Info (SF) /= Ignore_Unit
-            then
-               XML_Report
-                 ("<source>" & Source_Name (SF) & "</source>",
-                  Indent_Level => 2);
-            end if;
-         end loop;
-
-         XML_Report ("</sources>", Indent_Level => 1);
-      end if;
-   end Print_File_List_File;
-
-   ----------------------------------
-   -- Print_Ignored_File_List_File --
-   ----------------------------------
-
-   procedure Print_Ignored_File_List_File (Ignored_Sources : Natural) is
-      Ignored_Source_List_File : Ada.Text_IO.File_Type;
-   begin
-      if Ignored_Sources = 0 then
-         return;
-      end if;
-
-      if Tool_Args.Text_Report_Enabled then
-         Report_No_EOL ("list of ignored sources   : ");
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report_No_EOL
-           ("<ignored-sources from-file=""", Indent_Level => 1);
-      end if;
-
-      declare
-         Full_Ignored_Source_List_File_Name : constant String :=
-           (if Tool_Args.Text_Report_File_Path /= ""
-            then Containing_Directory (Tool_Args.Text_Report_File_Path)
-            else Containing_Directory (Tool_Args.XML_Report_File_Path))
-           & Directory_Separator
-           & Auxiliary_List_File_Name (Ignored_Source_List_File_Name_Str);
-
-      begin
-         if Tool_Args.XML_Report_Enabled then
-            XML_Report
-              (Auxiliary_List_File_Name (Ignored_Source_List_File_Name_Str)
-               & """>");
-         end if;
-
-         if Is_Regular_File (Full_Ignored_Source_List_File_Name) then
-            Open
-              (Ignored_Source_List_File,
-               Out_File,
-               Full_Ignored_Source_List_File_Name);
-         else
-            Create
-              (Ignored_Source_List_File,
-               Out_File,
-               Full_Ignored_Source_List_File_Name);
-         end if;
-
-         for SF in First_SF_Id .. Last_Argument_Source loop
-            if Source_Info (SF) = Ignore_Unit then
-               Put_Line (Ignored_Source_List_File, Short_Source_Name (SF));
-            end if;
-         end loop;
-
-         Close (Ignored_Source_List_File);
-
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report
-              (Auxiliary_List_File_Name (Ignored_Source_List_File_Name_Str));
-         end if;
-      end;
-
-      if Tool_Args.Text_Report_Enabled then
-         Report_EOL;
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         for SF in First_SF_Id .. Last_Argument_Source loop
-            if Tool_Args.XML_Report_Enabled
-              and then Source_Info (SF) = Ignore_Unit
-            then
-               XML_Report
-                 ("<source>" & Source_Name (SF) & "</source>",
-                  Indent_Level => 2);
-            end if;
-         end loop;
-
-         XML_Report ("</ignored-sources>", Indent_Level => 1);
-      end if;
-   end Print_Ignored_File_List_File;
 
    ---------------------------
    -- Print_Out_Diagnostics --
@@ -1119,7 +776,7 @@ package body Lkql_Checker.Diagnostics.Report is
    -- Print_Report_Header --
    -------------------------
 
-   procedure Print_Report_Header is
+   procedure Print_Report_Header (XML : Boolean := False) is
       Time_Of_Check  : constant Time := Clock;
       Month_Of_Check : constant Month_Number := Month (Time_Of_Check);
       Day_Of_Check   : constant Day_Number := Day (Time_Of_Check);
@@ -1183,7 +840,7 @@ package body Lkql_Checker.Diagnostics.Report is
          Print_Runtime;
       end if;
 
-      if Tool_Args.XML_Report_Enabled then
+      if XML and then Tool_Args.XML_Report_Enabled then
          XML_Report_No_EOL
            ("<date>" & Trim (Year (Time_Of_Check)'Img, Left) & '-',
             Indent_Level => 1);
@@ -1259,35 +916,6 @@ package body Lkql_Checker.Diagnostics.Report is
             & Detected_Internal_Error'Img,
             1);
       end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report
-           ("<non-exempted-violations>"
-            & Image (Detected_Non_Exempted_Violations)
-            & "</non-exempted-violations>",
-            Indent_Level => 1);
-         XML_Report
-           ("<rule-exemption-warnings>"
-            & Image (Detected_Exemption_Warning)
-            & "</rule-exemption-warnings>",
-            Indent_Level => 1);
-         XML_Report
-           ("<compilation-errors>"
-            & Image (Detected_Compiler_Error)
-            & "</compilation-errors>",
-            Indent_Level => 1);
-         XML_Report
-           ("<exempted-violations>"
-            & Image (Detected_Exempted_Violations)
-            & "</exempted-violations>",
-            Indent_Level => 1);
-         XML_Report
-           ("<gnatcheck-errors>"
-            & Image (Detected_Internal_Error)
-            & "</gnatcheck-errors>",
-            Indent_Level => 1);
-         XML_Report ("</summary>");
-      end if;
    end Print_Violation_Summary;
 
    ---------------------------
@@ -1315,89 +943,322 @@ package body Lkql_Checker.Diagnostics.Report is
       return (if Idx = 0 then Diag else Diag (Diag'First .. Idx - 1));
    end Strip_Tag;
 
-   ---------------------------
-   -- XML_Report_Diagnostic --
-   ---------------------------
+   -------------------------
+   -- Generate_XML_Report --
+   -------------------------
 
-   procedure XML_Report_Diagnostic (Diag : Diagnostic; Short_Report : Boolean)
+   procedure Generate_XML_Report
+     (Collector   : in out Diagnostic_Collector;
+      Stats       : Statistics;
+      Output_File : String)
    is
-      Indentation : constant Natural := (if Short_Report then 1 else 2);
-      Exempted    : constant Boolean :=
-        Diag.Kind = Rule_Violation
-        and then Diag.Justification /= Null_Unbounded_String;
-      Message     : constant String :=
-        Strip_Tag (To_String (Diag.Annotated_Message));
-      M_Start     : Natural := Message'First;
-   begin
-      XML_Report_No_EOL
-        ((if Diag.Kind = Exemption_Warning
-          then "<exemption-problem"
-          elsif Diag.Kind = Compiler_Error
-          then "<compiler-error"
-          elsif Diag.Kind = Internal_Error
-          then "<internal-error"
-          elsif Exempted
-          then "<exempted-violation"
-          else "<violation"),
-         Indent_Level => Indentation);
+      Implementation : DOM_Implementation;
+      Doc            : Document := Create_Document (Implementation);
+      Root           : constant Node := Add_Element (Doc, "gnatcheck-report");
+      Diagnostics    : Node;
 
-      XML_Report_No_EOL
-        (" file=""" & Escape_XML (To_String (Diag.File)) & """ ");
+      procedure Append_Coding_Standard;
+      --  Append enabled rule instances and compiler checks to ``Root``.
 
-      XML_Report_No_EOL
-        ("line="""
-         & Ada.Strings.Fixed.Trim (Line_Number'Image (Diag.Sloc.Line), Left)
-         & """ ");
+      procedure Append_Sources (Ignored : Boolean := False);
+      --  Append ignored sources when ``Ignored`` is True, processed sources
+      --  otherwise.
 
-      XML_Report_No_EOL
-        ("column="""
-         & Ada.Strings.Fixed.Trim
-             (Column_Number'Image (Diag.Sloc.Column), Left)
-         & """");
+      procedure Append_Summary;
+      --  Append source information and diagnostic counts to ``Root``.
 
-      if Diag.Kind = Rule_Violation then
-         XML_Report_No_EOL (" rule-id=""" & Rule_Name (Diag.Rule) & '"');
-      end if;
+      procedure Append_Diagnostic (Diag : Diagnostic);
+      --  Append ``Diag`` to ``Diagnostics`` XML node using the existing report
+      --  fields.
 
-      XML_Report (">");
+      procedure Append_Diagnostics
+        (Kind : Diagnostic_Kind; Exempted : Boolean; Empty_Message : String);
+      --  Append diagnostics of ``Kind`` from ``Collector`` to the
+      --  ``Diagnostics`` XML element.
+      --
+      --  For ``Rule_Violation``, ``Exempted`` selects violations with a
+      --  justification when True, and violations without one when False.
+      --
+      --  ``Exempted`` is ignored for other diagnostic kinds.
+      --
+      --  If no matching diagnostic is appended, append ``Empty_Message`` as
+      --  text in full reports. Short reports omit this message.
 
-      --  Strip the "error: " tag from the diagnostic message if it
-      --  is a compiler error.
-      if Diag.Kind = Compiler_Error then
-         M_Start := Index (Message, "error: ");
-         if M_Start = 0 then
-            M_Start := Message'First;
-         else
-            M_Start := @ + 7;
+      procedure Append_Additional_Info;
+      --  Read the included file as plain text without limiting line length.
+
+      ----------------------------
+      -- Append_Coding_Standard --
+      ----------------------------
+
+      procedure Append_Coding_Standard is
+         Standard : constant Node := Add_Element (Root, "coding-standard");
+
+         procedure Append_Compiler_Rule (Name, Parameter : String);
+         --  Append a compiler rule with one parameter to ``Standard``.
+
+         --------------------------
+         -- Append_Compiler_Rule --
+         --------------------------
+
+         procedure Append_Compiler_Rule (Name, Parameter : String) is
+            Rule : constant Node := Add_Element (Standard, "rule");
+         begin
+            Set_Attribute (Rule, "id", Name);
+            Add_Element (Rule, "parameter", Parameter);
+         end Append_Compiler_Rule;
+      begin
+         Set_Attribute (Standard, "from-file", Active_Rules_File_Name);
+
+         for Instance of All_Rule_Instances loop
+            Append_XML_Rule (Instance.all, Standard);
+         end loop;
+
+         if Use_gnaty_Option then
+            Append_Compiler_Rule ("Style_Checks", Get_Specified_Style_Option);
          end if;
+
+         if Use_gnatw_Option then
+            Append_Compiler_Rule ("Warnings", Get_Specified_Warning_Option);
+         end if;
+
+         if Check_Restrictions then
+            Append_XML_Restrictions (Standard);
+         end if;
+      end Append_Coding_Standard;
+
+      --------------------
+      -- Append_Sources --
+      --------------------
+
+      procedure Append_Sources (Ignored : Boolean := False) is
+         Sources : constant Node :=
+           Add_Element
+             (Root, (if Ignored then "ignored-sources" else "sources"));
+      begin
+         Set_Attribute
+           (Sources,
+            "from-file",
+            Auxiliary_List_File_Name
+              (if Ignored
+               then Ignored_Source_List_File_Name_Str
+               else Source_List_File_Name_Str));
+
+         for SF in First_SF_Id .. Last_Argument_Source loop
+            if (Source_Info (SF) = Ignore_Unit) = Ignored then
+               Add_Element (Sources, "source", Source_Name (SF));
+            end if;
+         end loop;
+      end Append_Sources;
+
+      --------------------
+      -- Append_Summary --
+      --------------------
+
+      procedure Append_Summary is
+         Summary : constant Node := Add_Element (Root, "summary");
+
+         procedure Add_Count (Name : String; Value : Natural);
+         --  Append ``Value`` as a decimal count in a ``Name`` element.
+
+         ---------------
+         -- Add_Count --
+         ---------------
+
+         procedure Add_Count (Name : String; Value : Natural) is
+         begin
+            Add_Element (Summary, Name, Image (Value));
+         end Add_Count;
+      begin
+         Add_Count ("fully-compliant-sources", Stats.Fully_Compliant_Sources);
+         Add_Count
+           ("sources-with-exempted-violations-only",
+            Stats.Sources_With_Exempted_Violations);
+         Add_Count
+           ("sources-with-non-exempted-violations",
+            Stats.Sources_With_Violations);
+         Add_Count ("unverified-sources", Stats.Unverified_Sources);
+         Add_Count ("total-sources", Natural (Last_Argument_Source));
+         Add_Count
+           ("non-exempted-violations", Detected_Non_Exempted_Violations);
+         Add_Count ("rule-exemption-warnings", Detected_Exemption_Warning);
+         Add_Count ("compilation-errors", Detected_Compiler_Error);
+         Add_Count ("exempted-violations", Detected_Exempted_Violations);
+         Add_Count ("gnatcheck-errors", Detected_Internal_Error);
+      end Append_Summary;
+
+      -----------------------
+      -- Append_Diagnostic --
+      -----------------------
+
+      procedure Append_Diagnostic (Diag : Diagnostic) is
+         Exempted : constant Boolean :=
+           Diag.Kind = Rule_Violation
+           and then Diag.Justification /= Null_Unbounded_String;
+         Item     : constant Node :=
+           Add_Element
+             (Diagnostics,
+              (case Diag.Kind is
+                 when Exemption_Warning => "exemption-problem",
+                 when Compiler_Error    => "compiler-error",
+                 when Internal_Error    => "internal-error",
+                 when Rule_Violation    =>
+                   (if Exempted then "exempted-violation" else "violation")));
+         Message  : constant String :=
+           Strip_Tag (To_String (Diag.Annotated_Message));
+         First    : Natural := Message'First;
+      begin
+         Set_Attribute (Item, "file", To_String (Diag.File));
+         Set_Attribute (Item, "line", Trim (Diag.Sloc.Line'Image, Left));
+         Set_Attribute (Item, "column", Trim (Diag.Sloc.Column'Image, Left));
+
+         if Diag.Kind = Rule_Violation then
+            Set_Attribute (Item, "rule-id", Rule_Name (Diag.Rule));
+         end if;
+
+         --  Compiler messages already carry an error prefix in their text.
+         if Diag.Kind = Compiler_Error then
+            First := Index (Message, "error: ");
+            First := (if First = 0 then Message'First else First + 7);
+         end if;
+
+         Add_Element (Item, "message", Message (First .. Message'Last));
+
+         if Exempted then
+            Add_Element
+              (Item, "justification", To_String (Diag.Justification));
+         end if;
+      end Append_Diagnostic;
+
+      ------------------------
+      -- Append_Diagnostics --
+      ------------------------
+
+      procedure Append_Diagnostics
+        (Kind : Diagnostic_Kind; Exempted : Boolean; Empty_Message : String)
+      is
+         Diagnostic_Added : Boolean := False;
+      begin
+         for Diag of Collector.All_Error_Messages loop
+            if Diag.Kind = Kind
+              and then (Kind /= Rule_Violation
+                        or else Exempted
+                                = (Diag.Justification
+                                   /= Null_Unbounded_String))
+            then
+               Append_Diagnostic (Diag);
+               Diagnostic_Added := True;
+            end if;
+         end loop;
+
+         if not Diagnostic_Added and then not Tool_Args.Short_Report then
+            Add_Text (Diagnostics, Empty_Message & ASCII.LF);
+         end if;
+      end Append_Diagnostics;
+
+      ----------------------------
+      -- Append_Additional_Info --
+      ----------------------------
+
+      procedure Append_Additional_Info is
+         package FS renames GNATCOLL.OS.FS;
+         use type FS.File_Descriptor;
+
+         File    : FS.File_Descriptor := FS.Invalid_FD;
+         Content : Unbounded_String;
+      begin
+         File := FS.Open (User_Info_File_Full_Path.all);
+         if File = FS.Invalid_FD then
+            raise Ada.IO_Exceptions.Name_Error;
+         end if;
+
+         Content := FS.Read (File);
+         FS.Close (File);
+         File := FS.Invalid_FD;
+         Add_Element (Root, "additional-information", To_String (Content));
+      exception
+         when E : others =>
+            if File /= FS.Invalid_FD then
+               FS.Close (File);
+            end if;
+            Error
+              ("cannot copy information from "
+               & User_Info_File.all
+               & " into report file");
+            Print (Ada.Exceptions.Exception_Information (E));
+      end Append_Additional_Info;
+   begin
+      --  Add the project file path in the XML report
+      if Checker_Prj.Is_Specified then
+         Set_Attribute
+           (Root,
+            "project",
+            (if GPR_Args.Aggregated_Project
+             then To_String (GPR_Args.Aggregate_Subproject.Get)
+             else Checker_Prj.Source_Prj));
       end if;
 
-      XML_Report
-        ("<message>"
-         & Escape_XML (Message (M_Start .. Message'Last))
-         & "</message>",
-         Indent_Level => Indentation + 1);
-
-      if Exempted then
-         XML_Report
-           ("<justification>"
-            & Escape_XML (To_String (Diag.Justification))
-            & "</justification>",
-            Indent_Level => Indentation + 1);
+      --  Add information about the run if the format is not short
+      if not Tool_Args.Short_Report then
+         Add_Element
+           (Root,
+            "date",
+            GNAT.Calendar.Time_IO.Image (Clock, "%Y-%m-%d %H:%M"));
+         Add_Element (Root, "version", "gnatcheck " & Version_String);
+         Add_Element (Root, "command-line", Get_Command_Line);
+         Add_Element
+           (Root,
+            "runtime",
+            (if Checker_Prj.Ada_Runtime = ""
+             then "default"
+             else Checker_Prj.Ada_Runtime));
+         Append_Coding_Standard;
+         Append_Sources;
+         if Stats.Ignored_Sources > 0 then
+            Append_Sources (Ignored => True);
+         end if;
+         Append_Summary;
       end if;
 
-      XML_Report
-        ((if Diag.Kind = Exemption_Warning
-          then "</exemption-problem>"
-          elsif Diag.Kind = Compiler_Error
-          then "</compiler-error>"
-          elsif Diag.Kind = Internal_Error
-          then "</internal-error>"
-          elsif Exempted
-          then "</exempted-violation>"
-          else "</violation>"),
-         Indent_Level => Indentation);
-   end XML_Report_Diagnostic;
+      --  Short reports place diagnostics directly under the report root.
+      Diagnostics :=
+        (if Tool_Args.Short_Report
+         then Root
+         else Add_Element (Root, "violations"));
+
+      --  Now, add all diagnostics
+      Append_Diagnostics
+        (Rule_Violation, True, "no exempted violations detected");
+      Append_Diagnostics
+        (Rule_Violation, False, "no non-exempted violations detected");
+      Append_Diagnostics
+        (Exemption_Warning, False, "no rule exemption problems detected");
+      Append_Diagnostics
+        (Compiler_Error, False, "no language violations detected");
+      Append_Diagnostics (Internal_Error, False, "no internal error detected");
+
+      if not Tool_Args.Short_Report and then User_Info_File /= null then
+         Append_Additional_Info;
+      end if;
+
+      --  Merge adjacent status messages so their separating newlines survive
+      --  the serializer's trimming of leading and trailing whitespace.
+      Normalize (Doc);
+      Lkql_Checker.XML.Write (Doc, Output_File);
+      Free (Doc);
+   exception
+      when
+        Ada.IO_Exceptions.Name_Error
+        | Ada.IO_Exceptions.Use_Error
+        | Ada.IO_Exceptions.Device_Error
+      =>
+         Free (Doc);
+         Error ("cannot open the file: " & Output_File);
+         raise Fatal_Error;
+      when others =>
+         Free (Doc);
+         raise;
+   end Generate_XML_Report;
 
    ---------------------------
    -- Generate_SARIF_Report --
