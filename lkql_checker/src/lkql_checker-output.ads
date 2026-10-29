@@ -87,9 +87,6 @@ package Lkql_Checker.Output is
    -- Tool report file --
    ----------------------
 
-   function Get_Number return String;
-   --  Gets numeric index from the report file name.
-
    procedure Open_Or_Create
      (File_Path : String; Mode : File_Mode; File : in out File_Type);
    --  Open the specified ``File_Path`` if it already exists, otherwise create
