@@ -191,12 +191,6 @@ package Lkql_Checker.Compiler is
    --  Get the string representation of the active restriction list, formatted
    --  as required.
 
-   procedure Print_Active_Restrictions (Ident_Level : Natural := 0);
-   --  Prints out the Restriction Identifiers of the checks that are set active
-   --  for the given checker call (with the corresponding parameter value, if
-   --  any). Restriction identifiers are printed in a column, Ident_Level is
-   --  used to control the indentation.
-
    procedure Print_Active_Restrictions_To_File (Rule_File : File_Type);
    --  Similar to the previous one, but prints the active restrictions in the
    --  format of restriction rules and places the output into the specified

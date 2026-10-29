@@ -1425,19 +1425,6 @@ package body Lkql_Checker.Compiler is
       return To_String (Res);
    end Active_Restrictions_List;
 
-   -------------------------------
-   -- Print_Active_Restrictions --
-   -------------------------------
-
-   procedure Print_Active_Restrictions (Ident_Level : Natural := 0) is
-   begin
-      Report
-        (Active_Restrictions_List
-           (Separator    => ASCII.LF & (Ident_Level * Indent_String),
-            Elem_Prefix  => "",
-            Elem_Postfix => ""));
-   end Print_Active_Restrictions;
-
    ---------------------------------------
    -- Print_Active_Restrictions_To_File --
    ---------------------------------------
