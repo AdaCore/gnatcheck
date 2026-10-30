@@ -125,10 +125,6 @@ package Lkql_Checker.Output is
    procedure XML_Report_EOL;
    --  Closes the line  in the (XML) output file.
 
-   function Get_Indent_String return String;
-   --  Returns the strung constant consisting on space characters and used to
-   --  indicate one level of indentation
-
    -------------------
    -- Tool log file --
    -------------------

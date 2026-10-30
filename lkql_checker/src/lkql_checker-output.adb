@@ -178,15 +178,6 @@ package body Lkql_Checker.Output is
          Log_Message => True);
    end Error;
 
-   -----------------------
-   -- Get_Indent_String --
-   -----------------------
-
-   function Get_Indent_String return String is
-   begin
-      return Indent_String;
-   end Get_Indent_String;
-
    ----------
    -- Info --
    ----------

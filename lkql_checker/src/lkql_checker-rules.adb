@@ -3542,7 +3542,7 @@ package body Lkql_Checker.Rules is
       Indent_Level : Natural := 0) is
    begin
       for J in 1 .. Indent_Level loop
-         Put (Rule_File, Get_Indent_String);
+         Put (Rule_File, Indent_String);
       end loop;
 
       Put (Rule_File, "+R" & Rule_Name (Instance));
@@ -3645,7 +3645,7 @@ package body Lkql_Checker.Rules is
                Put_Line (Rule_File, ",");
 
                for J in 1 .. Indent_Level loop
-                  Put (Rule_File, Get_Indent_String);
+                  Put (Rule_File, Indent_String);
                end loop;
 
                Put
@@ -3713,7 +3713,7 @@ package body Lkql_Checker.Rules is
                Put_Line (Rule_File, ",");
 
                for J in 1 .. Indent_Level loop
-                  Put (Rule_File, Get_Indent_String);
+                  Put (Rule_File, Indent_String);
                end loop;
 
                Put
@@ -3776,7 +3776,7 @@ package body Lkql_Checker.Rules is
                Put_Line (Rule_File, ",");
 
                for J in 1 .. Indent_Level loop
-                  Put (Rule_File, Get_Indent_String);
+                  Put (Rule_File, Indent_String);
                end loop;
 
                Put
@@ -3849,7 +3849,7 @@ package body Lkql_Checker.Rules is
          First_Param := True;
 
          for J in 1 .. Indent_Level loop
-            Put (Rule_File, Get_Indent_String);
+            Put (Rule_File, Indent_String);
          end loop;
 
          Put (Rule_File, "-R" & Rule_Name (Instance));
