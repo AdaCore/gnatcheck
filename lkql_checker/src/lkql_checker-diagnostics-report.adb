@@ -72,8 +72,9 @@ package body Lkql_Checker.Diagnostics.Report is
    --  to be included into the report file name to get the name of the
    --  auxiliary file.
 
-   procedure Copy_User_Info;
-   --  Copies into the report file the text from user-provided file.
+   function Get_User_Additional_Info return String;
+   --  Return the content of the additional information file provide by the
+   --  user through the command-line.
 
    function Auxiliary_List_File_Path (Suffix : String) return String
    is (Containing_Directory
@@ -279,50 +280,39 @@ package body Lkql_Checker.Diagnostics.Report is
       return Stats;
    end Compute_Statistics;
 
-   --------------------
-   -- Copy_User_Info --
-   --------------------
+   ------------------------------
+   -- Get_User_Additional_Info --
+   ------------------------------
 
-   procedure Copy_User_Info is
-      Max_Line_Len : constant Positive := 1024;
-      Line_Buf     : String (1 .. Max_Line_Len);
-      Line_Len     : Natural;
-      User_File    : Ada.Text_IO.File_Type;
+   function Get_User_Additional_Info return String is
+      package FS renames GNATCOLL.OS.FS;
+      use type FS.File_Descriptor;
+
+      File    : FS.File_Descriptor := FS.Invalid_FD;
+      Content : Unbounded_String;
    begin
-      Open
-        (File => User_File,
-         Mode => In_File,
-         Name => User_Info_File_Full_Path.all);
-
-      loop
-         exit when End_Of_File (User_File);
-
-         Get_Line (File => User_File, Item => Line_Buf, Last => Line_Len);
-
-         if Tool_Args.Text_Report_Enabled then
-            Text_Report (Line_Buf (1 .. Line_Len));
-         end if;
-      end loop;
-
-      Close (User_File);
+      File := FS.Open (User_Info_File_Full_Path.all);
+      Content := FS.Read (File);
+      FS.Close (File);
+      File := FS.Invalid_FD;
+      return To_String (Content);
    exception
       when E : others =>
-
-         Report_EOL;
-         Text_Report
-           ("cannot successfully copy information from " & User_Info_File.all);
-
-         if Is_Open (User_File) then
-            Close (User_File);
+         --  Ensure the user file is closed
+         if File /= FS.Invalid_FD then
+            FS.Close (File);
          end if;
 
+         --  Emit an error about not being able to fetch information from the
+         --  user file.
          Error
-           ("cannot copy information from "
+           ("cannot get additional information from file "
             & User_Info_File.all
-            & " into report file");
-
-         Print (Ada.Exceptions.Exception_Information (E));
-   end Copy_User_Info;
+            & " ("
+            & Ada.Exceptions.Exception_Information (E)
+            & ')');
+         return "";
+   end Get_User_Additional_Info;
 
    -----------------------------------
    -- Generate_Qualification_Report --
@@ -445,8 +435,7 @@ package body Lkql_Checker.Diagnostics.Report is
          if User_Info_File /= null then
             Text_Report ("7. Additional Information");
             Report_EOL;
-            Copy_User_Info;
-            Report_EOL;
+            Text_Report (Get_User_Additional_Info);
          end if;
       end if;
    end Generate_Qualification_Report;
@@ -984,9 +973,6 @@ package body Lkql_Checker.Diagnostics.Report is
       --  If no matching diagnostic is appended, append ``Empty_Message`` as
       --  text in full reports. Short reports omit this message.
 
-      procedure Append_Additional_Info;
-      --  Read the included file as plain text without limiting line length.
-
       ----------------------------
       -- Append_Coding_Standard --
       ----------------------------
@@ -1155,38 +1141,6 @@ package body Lkql_Checker.Diagnostics.Report is
             Add_Text (Diagnostics, Empty_Message & ASCII.LF);
          end if;
       end Append_Diagnostics;
-
-      ----------------------------
-      -- Append_Additional_Info --
-      ----------------------------
-
-      procedure Append_Additional_Info is
-         package FS renames GNATCOLL.OS.FS;
-         use type FS.File_Descriptor;
-
-         File    : FS.File_Descriptor := FS.Invalid_FD;
-         Content : Unbounded_String;
-      begin
-         File := FS.Open (User_Info_File_Full_Path.all);
-         if File = FS.Invalid_FD then
-            raise Ada.IO_Exceptions.Name_Error;
-         end if;
-
-         Content := FS.Read (File);
-         FS.Close (File);
-         File := FS.Invalid_FD;
-         Add_Element (Root, "additional-information", To_String (Content));
-      exception
-         when E : others =>
-            if File /= FS.Invalid_FD then
-               FS.Close (File);
-            end if;
-            Error
-              ("cannot copy information from "
-               & User_Info_File.all
-               & " into report file");
-            Print (Ada.Exceptions.Exception_Information (E));
-      end Append_Additional_Info;
    begin
       --  Add the project file path in the XML report
       if Checker_Prj.Is_Specified then
@@ -1238,7 +1192,8 @@ package body Lkql_Checker.Diagnostics.Report is
       Append_Diagnostics (Internal_Error, False, "no internal error detected");
 
       if not Tool_Args.Short_Report and then User_Info_File /= null then
-         Append_Additional_Info;
+         Add_Element
+           (Root, "additional-information", Get_User_Additional_Info);
       end if;
 
       --  Merge adjacent status messages so their separating newlines survive
