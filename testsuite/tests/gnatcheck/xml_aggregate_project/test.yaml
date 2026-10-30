@@ -1,0 +1,9 @@
+driver: gnatcheck
+format: xml
+project: agg.gpr
+lkql_rule_file: rules.lkql
+tests:
+  - label: Full XML reports
+  - label: Short XML reports
+    extra_args:
+      - -s

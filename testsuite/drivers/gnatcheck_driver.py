@@ -209,20 +209,30 @@ class GnatcheckDriver(BaseDriver):
 
         # Parse the xml result
         xml_tree = ET.fromstring(output)
-        violations = xml_tree.find("violations")
+        violations_list = xml_tree.findall(".//violations")
 
-        # If the "violations" tag exists in the output, parse it as a full XML output
-        if violations is not None:
-            for violation in [e for e in violations if e.tag == "violation"]:
-                file, line_num = violation.attrib["file"], int(violation.attrib["line"])
-                tag_line(file, line_num)
-
-        # Else the output is a brief XML one
-        else:
-            for elem in xml_tree.findall("*"):
-                if elem.tag in ("violation", "exemption-problem", "exempted-violation"):
-                    file, line_num = elem.attrib["file"], int(elem.attrib["line"])
+        # If there are "violations" tags in the report, process them
+        if len(violations_list) > 0:
+            for violations in violations_list:
+                for violation in [e for e in violations if e.tag == "violation"]:
+                    file, line_num = violation.attrib["file"], int(
+                        violation.attrib["line"]
+                    )
                     tag_line(file, line_num)
+
+        # Else the output is a brief XML one so we process all elements in the root
+        # node.
+        else:
+            reports = [xml_tree] + xml_tree.findall(".//gnatcheck-report")
+            for report in reports:
+                for elem in report.findall("*"):
+                    if elem.tag in (
+                        "violation",
+                        "exemption-problem",
+                        "exempted-violation",
+                    ):
+                        file, line_num = elem.attrib["file"], int(elem.attrib["line"])
+                        tag_line(file, line_num)
 
         # Return the result
         return res
@@ -264,18 +274,48 @@ class GnatcheckDriver(BaseDriver):
             "sarif": cls._parse_sarif,
         }
 
-    @classmethod
-    def replace_xml_tag_content(
-        cls, xml_buffer: str, tag_name: str, new_content: str
-    ) -> str:
+    def process_xml_report(self, xml_content: str, remove_decl: bool = False) -> str:
         """
-        Match all tags with the provided name and replace their content by the
-        provided new content, returning the result.
+        Process the provided XML content by canonicalizing run dependent values
+        and including aggregated reports.
         """
+        res = (
+            "".join(xml_content.splitlines(keepends=True)[1:])
+            if remove_decl
+            else xml_content
+        )
+
+        # Remove changing parts of the GNATcheck XML report
+        for tag_name, new_content in [
+            ("date", "DATE"),
+            ("version", "VERSION"),
+            ("command-line", "COMMAND_LINE"),
+            ("runtime", "RUNTIME"),
+        ]:
+            res = re.sub(
+                f"<{tag_name}>.*</{tag_name}>",
+                f"<{tag_name}>{new_content}</{tag_name}>",
+                res,
+            )
+
+        # Recursively include aggregated reports
+        def import_report(report_file_match: re.Match[str]) -> str:
+            report_file = report_file_match.groups()[0]
+            if os.path.isfile(report_file):
+                with open(report_file, "r") as f:
+                    return (
+                        report_file_match.group()
+                        + (os.linesep * 2)
+                        + f"<!-- inlined {report_file} content: -->"
+                        + (os.linesep * 2)
+                        + self.process_xml_report(f.read(), remove_decl=True)
+                        + f"{os.linesep}<!-- {report_file} end -->{os.linesep}"
+                    )
+
         return re.sub(
-            f"<{tag_name}>.*</{tag_name}>",
-            f"<{tag_name}>{new_content}</{tag_name}>",
-            xml_buffer,
+            r"<report-file>(.*)</report-file>",
+            lambda m: import_report(m),
+            res,
         )
 
     @property
@@ -686,23 +726,10 @@ class GnatcheckDriver(BaseDriver):
                 ]:
                     try:
                         with open(output_file_name) as f:
-                            if output_format in ["short", "xml"]:
+                            if output_format == "short":
                                 report_file_content = f.read()
-                                if output_format == "xml":
-                                    # Remove changing parts of the GNATcheck XML report
-                                    for tag_name, new_content in [
-                                        ("date", "DATE"),
-                                        ("version", "VERSION"),
-                                        ("command-line", "COMMAND_LINE"),
-                                        ("runtime", "RUNTIME"),
-                                    ]:
-                                        report_file_content = (
-                                            self.replace_xml_tag_content(
-                                                report_file_content,
-                                                tag_name,
-                                                new_content,
-                                            )
-                                        )
+                            elif output_format == "xml":
+                                report_file_content = self.process_xml_report(f.read())
                             elif output_format == "sarif":
                                 env_var_whitelist = {
                                     "path",
