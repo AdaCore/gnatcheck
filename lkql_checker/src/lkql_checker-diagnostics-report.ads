@@ -6,6 +6,7 @@
 --  This package provides report generation for GNATcheck.
 
 with Ada.Calendar; use Ada.Calendar;
+with Ada.Containers.Vectors;
 
 with SARIF.Types;
 
@@ -13,6 +14,18 @@ package Lkql_Checker.Diagnostics.Report is
 
    type Statistics is private;
    --  Source statistics shared by report generators.
+
+   type Aggregated_Project_Result is record
+      Project_File : Unbounded_String;
+      Report_File  : Unbounded_String;
+      Exit_Code    : Integer;
+   end record;
+   --  Report location and exit status of one aggregated project.
+
+   package Aggregated_Project_Result_Vectors is new
+     Ada.Containers.Vectors
+       (Index_Type   => Positive,
+        Element_Type => Aggregated_Project_Result);
 
    function Prepare_Reports
      (Collector : in out Diagnostic_Collector) return Statistics;
@@ -36,6 +49,13 @@ package Lkql_Checker.Diagnostics.Report is
    --  Build a DOM report from ``Collector`` and prepared ``Stats``, then
    --  serialize it as formatted XML to ``Output_File``.
 
+   procedure Generate_Aggregate_XML_Report
+     (Child_Results : Aggregated_Project_Result_Vectors.Vector;
+      Output_File   : String);
+   --  Generate an XML report in ``Output_File`` for an aggregate project,
+   --  referencing all reports from child projects provided through
+   --  ``Child_Results``.
+
    procedure Print_Out_Diagnostics (Collector : in out Diagnostic_Collector);
    --  Print non-exempted diagnostics to stderr, respecting the diagnostic
    --  limit specified by the -m option (0 means unlimited).
@@ -54,9 +74,8 @@ package Lkql_Checker.Diagnostics.Report is
    procedure Write_SARIF_Root (Root : SARIF.Types.Root; Output_File : String);
    --  Serialize ``Root`` as a JSON string and write it to ``Output_File``.
 
-   procedure Print_Report_Header (XML : Boolean := False);
+   procedure Print_Report_Header;
    --  Generate the header with date, version, command line and runtime.
-   --  Set ``XML`` to True to also emit the legacy aggregate XML header.
 
    procedure Process_User_Filename (Fname : String);
    --  Checks if Fname is the name of the existing file. If it is,

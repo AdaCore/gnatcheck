@@ -745,7 +745,7 @@ package body Lkql_Checker is
                   Tool_Args.XML_Report_File_Path);
             end if;
 
-            Lkql_Checker.Output.Close_Report_Files;
+            Lkql_Checker.Output.Close_Report_File;
 
             if Tool_Failures > 0 then
                Print

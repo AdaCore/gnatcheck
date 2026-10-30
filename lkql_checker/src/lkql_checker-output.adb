@@ -46,15 +46,10 @@ package body Lkql_Checker.Output is
    ------------------
 
    Log_File_Name : GNAT.OS_Lib.String_Access;
-   --  Variables that set the properties of the tool report and log files
+   --  Name of the tool log file
 
-   XML_Report_File : File_Type;
-   Report_File     : File_Type;
-   Log_File        : File_Type;
-
-   procedure Close_Report_File;
-   procedure Close_XML_Report_File;
-   --  Closes text/XML report file.
+   Report_File : File_Type;
+   Log_File    : File_Type;
 
    --------------------
    -- Close_Log_File --
@@ -88,39 +83,6 @@ package body Lkql_Checker.Output is
          Close (Report_File);
       end if;
    end Close_Report_File;
-
-   ---------------------------
-   -- Close_XML_Report_File --
-   ---------------------------
-
-   procedure Close_XML_Report_File is
-   begin
-      --  This can be called on unhandled exceptions when we don't know the
-      --  state of the Report_File, so we take care not to blow up.
-
-      if Is_Open (XML_Report_File) then
-         Close (XML_Report_File);
-      end if;
-   end Close_XML_Report_File;
-
-   ------------------------
-   -- Close_Report_Files --
-   ------------------------
-
-   procedure Close_Report_Files is
-   begin
-      pragma
-        Assert
-          (Tool_Args.Text_Report_Enabled or else Tool_Args.XML_Report_Enabled);
-
-      if Tool_Args.Text_Report_Enabled then
-         Close_Report_File;
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         Close_XML_Report_File;
-      end if;
-   end Close_Report_Files;
 
    ------------------
    -- Emit_Message --
@@ -253,16 +215,6 @@ package body Lkql_Checker.Output is
    end Report;
 
    ----------------
-   -- XML_Report --
-   ----------------
-
-   procedure XML_Report (Message : String; Indent_Level : Natural := 0) is
-   begin
-      XML_Report_No_EOL (Message, Indent_Level);
-      XML_Report_EOL;
-   end XML_Report;
-
-   ----------------
    -- Report_EOL --
    ----------------
 
@@ -270,15 +222,6 @@ package body Lkql_Checker.Output is
    begin
       New_Line (Report_File);
    end Report_EOL;
-
-   --------------------
-   -- XML_Report_EOL --
-   --------------------
-
-   procedure XML_Report_EOL is
-   begin
-      New_Line (XML_Report_File);
-   end XML_Report_EOL;
 
    -------------------
    -- Report_No_EOL --
@@ -292,20 +235,6 @@ package body Lkql_Checker.Output is
 
       Put (Report_File, Message);
    end Report_No_EOL;
-
-   -----------------------
-   -- XML_Report_No_EOL --
-   -----------------------
-
-   procedure XML_Report_No_EOL (Message : String; Indent_Level : Natural := 0)
-   is
-   begin
-      for J in 1 .. Indent_Level loop
-         Put (XML_Report_File, Indent_String);
-      end loop;
-
-      Put (XML_Report_File, Message);
-   end XML_Report_No_EOL;
 
    --------------------------------
    -- Report_Unhandled_Exception --
@@ -351,26 +280,16 @@ package body Lkql_Checker.Output is
       Open_Or_Create (Log_File_Name.all, Out_File, Log_File);
    end Open_Log_File;
 
-   ----------------------
-   -- Set_Report_Files --
-   ----------------------
+   ---------------------
+   -- Set_Report_File --
+   ---------------------
 
-   procedure Set_Report_Files is
+   procedure Set_Report_File is
    begin
-      pragma
-        Assert
-          (Tool_Args.Text_Report_Enabled or else Tool_Args.XML_Report_Enabled);
+      pragma Assert (Tool_Args.Text_Report_Enabled);
 
-      if Tool_Args.Text_Report_Enabled then
-         Open_Or_Create
-           (Tool_Args.Text_Report_File_Path, Out_File, Report_File);
-      end if;
-
-      if Tool_Args.XML_Report_Enabled and then In_Aggregate_Project then
-         Open_Or_Create
-           (Tool_Args.XML_Report_File_Path, Out_File, XML_Report_File);
-      end if;
-   end Set_Report_Files;
+      Open_Or_Create (Tool_Args.Text_Report_File_Path, Out_File, Report_File);
+   end Set_Report_File;
 
    -------------
    -- Warning --
@@ -409,9 +328,7 @@ package body Lkql_Checker.Output is
 
    ----------------
 
-   --  We create a dummy object whose finalization calls Close_Report_File, so
-   --  we don't leave stale lock files around even in case of unhandled
-   --  exceptions.
+   --  Close the text report even in case of unhandled exceptions.
 
    use Ada.Finalization;
 
