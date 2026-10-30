@@ -50,7 +50,7 @@ class GnatcheckDriver(BaseDriver):
     specific value for any of the test keys specified here.
 
     In this case, the test keys specified at the top level are taken as
-    default, and can be overriden in specific subtests.
+    default, and can be overridden in specific subtests.
 
     Test env keys are provided for the user to execute arbitrary Python code as
     part of the test/subtests. The ``global_python`` key can be used to alter
