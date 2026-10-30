@@ -10,7 +10,6 @@ with Ada.Containers.Hashed_Sets;
 with Ada.Directories;           use Ada.Directories;
 with Ada.Environment_Variables; use Ada.Environment_Variables;
 with Ada.Exceptions;
-with Ada.IO_Exceptions;
 with Ada.Strings;               use Ada.Strings;
 with Ada.Strings.Fixed;         use Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;     use Ada.Strings.Unbounded;
@@ -1199,20 +1198,7 @@ package body Lkql_Checker.Diagnostics.Report is
       --  Merge adjacent status messages so their separating newlines survive
       --  the serializer's trimming of leading and trailing whitespace.
       Normalize (Doc);
-      Lkql_Checker.XML.Write (Doc, Output_File);
-      Free (Doc);
-   exception
-      when
-        Ada.IO_Exceptions.Name_Error
-        | Ada.IO_Exceptions.Use_Error
-        | Ada.IO_Exceptions.Device_Error
-      =>
-         Free (Doc);
-         Error ("cannot open the file: " & Output_File);
-         raise Fatal_Error;
-      when others =>
-         Free (Doc);
-         raise;
+      Lkql_Checker.XML.Write_And_Free (Doc, Output_File);
    end Generate_XML_Report;
 
    ---------------------------

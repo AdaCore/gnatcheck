@@ -5,6 +5,9 @@
 
 with Ada.Streams.Stream_IO; use Ada.Streams.Stream_IO;
 
+with Lkql_Checker.Options; use Lkql_Checker.Options;
+with Lkql_Checker.Output;  use Lkql_Checker.Output;
+
 package body Lkql_Checker.XML is
 
    --------------
@@ -29,22 +32,31 @@ package body Lkql_Checker.XML is
       Add_Text (Add_Element (Parent, Name), Value);
    end Add_Element;
 
-   -----------
-   -- Write --
-   -----------
+   --------------------
+   -- Write_And_Free --
+   --------------------
 
-   procedure Write (Doc : Document; Output_File : String) is
+   procedure Write_And_Free (Doc : in out Document; Output_File : String) is
       File : File_Type;
    begin
       Create (File, Out_File, Output_File);
       DOM.Core.Nodes.Write (Stream (File), Doc, Pretty_Print => True);
       Close (File);
+      Free (Doc);
    exception
+      when Name_Error | Use_Error | Device_Error =>
+         Free (Doc);
+         if Is_Open (File) then
+            Close (File);
+         end if;
+         Error ("cannot open the file: " & Output_File);
+         raise Fatal_Error;
       when others =>
+         Free (Doc);
          if Is_Open (File) then
             Close (File);
          end if;
          raise;
-   end Write;
+   end Write_And_Free;
 
 end Lkql_Checker.XML;

@@ -19,8 +19,8 @@ package Lkql_Checker.XML is
    procedure Add_Element (Parent : Node; Name, Value : String);
    --  Append an element containing ``Value`` as text.
 
-   procedure Write (Doc : Document; Output_File : String);
+   procedure Write_And_Free (Doc : in out Document; Output_File : String);
    --  Serialize ``Doc`` as formatted UTF-8 XML and write the result in the
-   --  provided ``Output_File``.
+   --  provided ``Output_File``. After the writing operation, release ``Doc``.
 
 end Lkql_Checker.XML;
