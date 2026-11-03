@@ -1803,6 +1803,7 @@ package body Lkql_Checker.Diagnostics.Report is
                         Supp : ST.suppression;
                      begin
                         Supp.kind := SE.inSource;
+                        Supp.status := (Is_Set => True, Value => SE.accepted);
                         Supp.location := (Is_Set => True, Value => Loc);
                         Supp.justification :=
                           To_Virtual_String (Diag.Justification);
