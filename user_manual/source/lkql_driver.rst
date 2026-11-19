@@ -316,6 +316,16 @@ accept it, unless ``--auto`` is given.
   Display the rules the report holds, with the number of fixes each of them
   provides, then exit without modifying anything.
 
+``--uri-base URI_BASE_DIR=<path>``
+  When applying a GNATcheck report generated on another machine, set
+  ``URI_BASE_DIR`` to the local project directory. A relative path starts at
+  the current working directory. For example, run this from the local
+  project root:
+
+  .. code-block:: sh
+
+    lkql patch --uri-base URI_BASE_DIR=. report.sarif
+
 ``-C, --charset=<charset>``
   Defines the charset to use for source decoding. The default is "utf-8", with
   a fallback on "iso-8859-1". Sources are written back with the charset used to
