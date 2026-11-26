@@ -3,13 +3,12 @@ import stdlib
 fun array_dimensions(type) =
     |" Return the count of dimensions defined in the provided ``type`` array
     |" type.
-    match type.f_type_def
+    match type.p_root_type().f_type_def
     | d@ArrayTypeDef => (
         match d.f_indices
         | a@ConstrainedArrayIndices   => a.f_list.children_count
         | a@UnconstrainedArrayIndices => a.f_types.children_count
     )
-    | DerivedTypeDef => array_dimensions(type.p_base_type())
 
 fun is_same_object(a, b) =
     |" Return whether the two given expressions refer to the same object.
