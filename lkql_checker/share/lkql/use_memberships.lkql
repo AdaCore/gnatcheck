@@ -41,7 +41,8 @@ fun check_expr(expr, id, short_circuit) =
         stdlib.is_predefined_op(op)
 
     # Allow X in ...
-    | MembershipExpr(f_op: OpIn) => expr.f_expr.p_name_matches(id)
+    | MembershipExpr(f_op: OpIn) =>
+        expr.f_expr is Name(p_name_matches(id): true)
 
     # Reject anything else
     | *                            => false
