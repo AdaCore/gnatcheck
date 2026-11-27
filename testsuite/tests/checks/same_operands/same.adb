@@ -30,4 +30,12 @@ begin
    if (C / C) = 0 then                --  FLAG
       null;
    end if;
+
+   if (C mod 2) / (C MOD 2) = 0 then  --  FLAG
+      null;
+   end if;
+
+   if "Foo" = "foo" then  --  NOFLAG
+      null;
+   end if;
 end Main;

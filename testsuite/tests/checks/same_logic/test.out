@@ -6,3 +6,7 @@ same.adb:6:14: rule violation: same expression found at column 31
 6 |       return (A or B) or else (A or B);  --  FLAG
   |              ^^^^^^^^
 
+same.adb:7:14: rule violation: same expression found at column 32
+7 |       return (A and B) or else (A AND B);  --  FLAG
+  |              ^^^^^^^^^
+

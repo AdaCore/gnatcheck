@@ -2,3 +2,7 @@ same.adb:5:7: rule violation: test duplicated at line 9
 5 |    if Str = A then                --  FLAG with line 9
   |       ^^^^^^^
 
+same.adb:15:7: rule violation: test duplicated at line 17
+15 |    if Str = A and then Str /= B then  --  FLAG
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
