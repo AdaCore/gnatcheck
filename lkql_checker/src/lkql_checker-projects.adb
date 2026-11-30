@@ -129,6 +129,17 @@ package body Lkql_Checker.Projects is
       Print (Message.Format);
    end Internal_Report;
 
+   ----------
+   -- Init --
+   ----------
+
+   procedure Init
+     (My_Project : out Arg_Project_Type; Options : GPR2.Options.Object) is
+   begin
+      My_Project.Options := Options;
+      My_Project.Tree.Unload;
+   end Init;
+
    -----------
    -- Error --
    -----------
@@ -551,10 +562,8 @@ package body Lkql_Checker.Projects is
    -- Load_Project --
    ------------------
 
-   procedure Load_Project
-     (My_Project : in out Arg_Project_Type; Options : GPR2.Options.Object) is
+   procedure Load_Project (My_Project : in out Arg_Project_Type) is
    begin
-      My_Project.Options := Options;
       Set_External_Values (My_Project);
       if GPR_Args.Aggregated_Project then
          Load_Aggregated_Project (My_Project);

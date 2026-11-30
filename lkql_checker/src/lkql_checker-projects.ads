@@ -96,6 +96,11 @@ package Lkql_Checker.Projects is
    --  This type represents the project file passed as a tool argument (if
    --  any), together with its loaded GPR2 project tree.
 
+   procedure Init
+     (My_Project : out Arg_Project_Type; Options : GPR2.Options.Object);
+   --  Initialize the project object with the provided ``Options`` object. This
+   --  procedure unloads the previously loaded project if there is one.
+
    function Tree
      (My_Project : Arg_Project_Type) return GPR2.Project.Tree.Object;
    --  Returns the GPR2 project tree of ``My_Project``
@@ -195,8 +200,7 @@ package Lkql_Checker.Projects is
    -- General project file processing --
    -------------------------------------
 
-   procedure Load_Project
-     (My_Project : in out Arg_Project_Type; Options : GPR2.Options.Object);
+   procedure Load_Project (My_Project : in out Arg_Project_Type);
    --  From the provided GPR options, load a project file and fill the provided
    --  project object with loaded information. This function also checks that
    --  the project loading succeeded and raises error if not.

@@ -1,0 +1,2 @@
+This an invalid project file used to ensure the "--print-gpr-option" CLI switch
+isn't impacted by it.
