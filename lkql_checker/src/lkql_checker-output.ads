@@ -87,50 +87,32 @@ package Lkql_Checker.Output is
    -- Tool report file --
    ----------------------
 
-   function Get_Number return String;
-   --  Gets numeric index from the report file name.
-
    procedure Open_Or_Create
      (File_Path : String; Mode : File_Mode; File : in out File_Type);
    --  Open the specified ``File_Path`` if it already exists, otherwise create
    --  it.
    --  This function handles possible exceptions with the manipulated file.
 
-   procedure Set_Report_Files;
-   --  Creates and/or opens the tool report files, according to the current
-   --  configuration. If the file with the same name as the name of the report
-   --  file already exists, it is silently and unconditionally overridden. In
-   --  Mimic_gcc mode, the file should have already been created by the outer
-   --  invocation, and we don't overwrite it, we APPEND to it. We also lock the
-   --  file in this mode in case there are parallel inner invocations.
-   --  Note, that this procedure is supposed to be called *before* the tool
-   --  creates the temporary directory and gets into it.
+   procedure Set_Report_File;
+   --  Create or open the text report, overwriting existing contents.
+   --  Call only when text reporting is enabled.
 
-   procedure Close_Report_Files;
-   --  Closes the report files. In Mimic_gcc mode, also unlock them.
+   procedure Close_Report_File;
+   --  Close the text report if it is open.
 
    --  The following routines should be called only after the call to
-   --  Set_Report_File. They should not be called after the call to
-   --  Close_Report_File
+   --  ``Set_Report_File``. They should not be called after the call to
+   --  ``Close_Report_File``.
 
    procedure Report (Message : String; Indent_Level : Natural := 0);
-   procedure XML_Report (Message : String; Indent_Level : Natural := 0);
-   --  Sends the Message into the tool (XML) report file. The line is then
-   --  closed (by appending the EOL character(s)). If Indent_Level is not zero,
-   --  Message is prepended by Indent_Level indentation string (currently the
-   --  indentation string consists of three space characters).
+   --  Send ``Message`` into the text report and append a newline. Prefix it
+   --  with ``Indent_Level`` copies of ``Indent_String``.
 
    procedure Report_No_EOL (Message : String; Indent_Level : Natural := 0);
-   procedure XML_Report_No_EOL (Message : String; Indent_Level : Natural := 0);
    --  Similar to the previous routine, but it does not close the output line.
 
    procedure Report_EOL;
-   procedure XML_Report_EOL;
-   --  Closes the line  in the (XML) output file.
-
-   function Get_Indent_String return String;
-   --  Returns the strung constant consisting on space characters and used to
-   --  indicate one level of indentation
+   --  Append a newline to the text report.
 
    -------------------
    -- Tool log file --

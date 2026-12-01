@@ -177,36 +177,19 @@ package Lkql_Checker.Projects is
    --  project file.
 
    procedure Aggregate_Project_Report_Header (My_Project : Arg_Project_Type);
-   --  Prints header in the summary report file created if the argument project
-   --  is an aggregate project. In this case a tool is spawned to run
-   --  separately for each project being aggregated, and each such run creates
-   --  its own report separate file.
-
-   procedure Close_Aggregate_Project_Report (My_Project : Arg_Project_Type);
-   --  Finalizes in the summary report file created if the argument project
-   --  is an aggregate project. In this case a tool is spawned to run
-   --  separately for each project being aggregated, and each such run creates
-   --  its own report separate file.
-   --
-   --  The default version of this procedure does nothing except closing the
-   --  aggregated-project-reports tag in summary XML report file (if XML report
-   --  mode is ON).
+   --  Print the aggregate text report header. Each subproject produces a
+   --  separate report referenced by the aggregate report.
 
    procedure Report_Aggregated_Project
      (Aggregate_Prj          : Arg_Project_Type;
       Aggregated_Prj_Name    : String;
-      Expected_Text_Out_File : String;
-      Expected_XML_Out_File  : String);
-   --  Starts a record about processing of an aggregated project in a summary
-   --  report file if the tool argument project is an aggregate project. By
-   --  default, prints out the name of the aggregated project to process and
-   --  the name(s) of the report file(s) that is (are) expected to be created.
+      Expected_Text_Out_File : String);
+   --  Print ``Aggregated_Prj_Name`` and ``Expected_Text_Out_File`` in the
+   --  aggregate text report before processing the subproject.
 
    procedure Report_Aggregated_Project_Exit_Code
      (Aggregate_Prj : Arg_Project_Type; Exit_Code : Integer);
-   --  Starts a record about processing of an aggregated project in a summary
-   --  report file if the tool argument project is an aggregate project. By
-   --  default prints out the (text image of the) exit code.
+   --  Print the subproject's ``Exit_Code`` in the aggregate text report.
 
    -------------------------------------
    -- General project file processing --

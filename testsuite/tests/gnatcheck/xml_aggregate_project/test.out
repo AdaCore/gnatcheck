@@ -1,0 +1,151 @@
+Full XML reports
+================
+
+gnatcheck: error: no existing file to process
+﻿<?xml version="1.0" encoding="utf-8"?>
+<gnatcheck-report project="agg.gpr">
+ <date>DATE</date>
+ <version>VERSION</version>
+ <command-line>COMMAND_LINE</command-line>
+ <runtime>RUNTIME</runtime>
+ <aggregated-project-reports>
+  <aggregated-project>
+   <project-file><working-dir>/proj_a/a.gpr</project-file>
+   <report-file><working-dir>/gnatcheck_1.xml</report-file>
+
+<!-- inlined <working-dir>/gnatcheck_1.xml content: -->
+
+<gnatcheck-report project="<working-dir>/proj_a/a.gpr">
+ <date>DATE</date>
+ <version>VERSION</version>
+ <command-line>COMMAND_LINE</command-line>
+ <runtime>RUNTIME</runtime>
+ <coding-standard from-file="gnatcheck-rule-list_1.out">
+  <rule id="goto_statements"/>
+ </coding-standard>
+ <sources from-file="gnatcheck-source-list_1.out">
+  <source><working-dir>/proj_a/pkg_a.adb</source>
+ </sources>
+ <summary>
+  <fully-compliant-sources>0</fully-compliant-sources>
+  <sources-with-exempted-violations-only>0</sources-with-exempted-violations-only>
+  <sources-with-non-exempted-violations>1</sources-with-non-exempted-violations>
+  <unverified-sources>0</unverified-sources>
+  <total-sources>1</total-sources>
+  <non-exempted-violations>1</non-exempted-violations>
+  <rule-exemption-warnings>0</rule-exemption-warnings>
+  <compilation-errors>0</compilation-errors>
+  <exempted-violations>0</exempted-violations>
+  <gnatcheck-errors>0</gnatcheck-errors>
+ </summary>
+ <violations>no exempted violations detected<violation column="4" file="pkg_a.adb" line="3" rule-id="goto_statements">
+   <message>goto statement</message>
+  </violation>
+no rule exemption problems detected
+no language violations detected
+no internal error detected </violations>
+</gnatcheck-report>
+
+<!-- <working-dir>/gnatcheck_1.xml end -->
+
+   <exit-code>1</exit-code>
+  </aggregated-project>
+  <aggregated-project>
+   <project-file><working-dir>/proj_b/b.gpr</project-file>
+   <report-file><working-dir>/gnatcheck_2.xml</report-file>
+
+<!-- inlined <working-dir>/gnatcheck_2.xml content: -->
+
+<gnatcheck-report project="<working-dir>/proj_b/b.gpr">
+ <date>DATE</date>
+ <version>VERSION</version>
+ <command-line>COMMAND_LINE</command-line>
+ <runtime>RUNTIME</runtime>
+ <coding-standard from-file="gnatcheck-rule-list_2.out">
+  <rule id="goto_statements"/>
+ </coding-standard>
+ <sources from-file="gnatcheck-source-list_2.out">
+  <source><working-dir>/proj_b/pkg_b.adb</source>
+ </sources>
+ <summary>
+  <fully-compliant-sources>0</fully-compliant-sources>
+  <sources-with-exempted-violations-only>0</sources-with-exempted-violations-only>
+  <sources-with-non-exempted-violations>1</sources-with-non-exempted-violations>
+  <unverified-sources>0</unverified-sources>
+  <total-sources>1</total-sources>
+  <non-exempted-violations>1</non-exempted-violations>
+  <rule-exemption-warnings>0</rule-exemption-warnings>
+  <compilation-errors>0</compilation-errors>
+  <exempted-violations>0</exempted-violations>
+  <gnatcheck-errors>0</gnatcheck-errors>
+ </summary>
+ <violations>no exempted violations detected<violation column="4" file="pkg_b.adb" line="3" rule-id="goto_statements">
+   <message>goto statement</message>
+  </violation>
+no rule exemption problems detected
+no language violations detected
+no internal error detected </violations>
+</gnatcheck-report>
+
+<!-- <working-dir>/gnatcheck_2.xml end -->
+
+   <exit-code>1</exit-code>
+  </aggregated-project>
+  <aggregated-project>
+   <project-file><working-dir>/proj_c/c.gpr</project-file>
+   
+   <exit-code>3</exit-code>
+  </aggregated-project>
+ </aggregated-project-reports>
+</gnatcheck-report>
+
+Short XML reports
+=================
+
+gnatcheck: error: no existing file to process
+﻿<?xml version="1.0" encoding="utf-8"?>
+<gnatcheck-report project="agg.gpr">
+ <date>DATE</date>
+ <version>VERSION</version>
+ <command-line>COMMAND_LINE</command-line>
+ <runtime>RUNTIME</runtime>
+ <aggregated-project-reports>
+  <aggregated-project>
+   <project-file><working-dir>/proj_a/a.gpr</project-file>
+   <report-file><working-dir>/gnatcheck_1.xml</report-file>
+
+<!-- inlined <working-dir>/gnatcheck_1.xml content: -->
+
+<gnatcheck-report project="<working-dir>/proj_a/a.gpr">
+ <violation column="4" file="pkg_a.adb" line="3" rule-id="goto_statements">
+  <message>goto statement</message>
+ </violation>
+</gnatcheck-report>
+
+<!-- <working-dir>/gnatcheck_1.xml end -->
+
+   <exit-code>1</exit-code>
+  </aggregated-project>
+  <aggregated-project>
+   <project-file><working-dir>/proj_b/b.gpr</project-file>
+   <report-file><working-dir>/gnatcheck_2.xml</report-file>
+
+<!-- inlined <working-dir>/gnatcheck_2.xml content: -->
+
+<gnatcheck-report project="<working-dir>/proj_b/b.gpr">
+ <violation column="4" file="pkg_b.adb" line="3" rule-id="goto_statements">
+  <message>goto statement</message>
+ </violation>
+</gnatcheck-report>
+
+<!-- <working-dir>/gnatcheck_2.xml end -->
+
+   <exit-code>1</exit-code>
+  </aggregated-project>
+  <aggregated-project>
+   <project-file><working-dir>/proj_c/c.gpr</project-file>
+   
+   <exit-code>3</exit-code>
+  </aggregated-project>
+ </aggregated-project-reports>
+</gnatcheck-report>

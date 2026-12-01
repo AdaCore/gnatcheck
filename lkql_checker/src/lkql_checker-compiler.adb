@@ -10,6 +10,8 @@ with Ada.Strings;             use Ada.Strings;
 with Ada.Strings.Fixed;       use Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
+with DOM.Core.Elements; use DOM.Core.Elements;
+
 with GNAT.Case_Util;
 with GNAT.Regpat; use GNAT.Regpat;
 
@@ -21,6 +23,7 @@ with Lkql_Checker.Projects;         use Lkql_Checker.Projects;
 with Lkql_Checker.Rules.Rule_Table; use Lkql_Checker.Rules.Rule_Table;
 with Lkql_Checker.Source_Table;     use Lkql_Checker.Source_Table;
 with Lkql_Checker.String_Utilities; use Lkql_Checker.String_Utilities;
+with Lkql_Checker.XML;              use Lkql_Checker.XML;
 
 with GNATCOLL.JSON; use GNATCOLL.JSON;
 with GNATCOLL.OS.FS;
@@ -1425,19 +1428,6 @@ package body Lkql_Checker.Compiler is
       return To_String (Res);
    end Active_Restrictions_List;
 
-   -------------------------------
-   -- Print_Active_Restrictions --
-   -------------------------------
-
-   procedure Print_Active_Restrictions (Ident_Level : Natural := 0) is
-   begin
-      Report
-        (Active_Restrictions_List
-           (Separator    => ASCII.LF & (Ident_Level * Indent_String),
-            Elem_Prefix  => "",
-            Elem_Postfix => ""));
-   end Print_Active_Restrictions;
-
    ---------------------------------------
    -- Print_Active_Restrictions_To_File --
    ---------------------------------------
@@ -2335,34 +2325,34 @@ package body Lkql_Checker.Compiler is
       return Diag (First_Idx .. Last_Idx);
    end Warning_Rule_Parameter;
 
-   -----------------------------------
-   -- XML_Print_Active_Restrictions --
-   -----------------------------------
+   -----------------------------
+   -- Append_XML_Restrictions --
+   -----------------------------
 
-   procedure XML_Print_Active_Restrictions (Indent_Level : Natural := 0) is
+   procedure Append_XML_Restrictions (Parent : DOM.Core.Node) is
+      Rule : constant DOM.Core.Element := Add_Element (Parent, "rule");
    begin
-      XML_Report ("<rule id=""Restrictions"">", Indent_Level);
+      Set_Attribute (Rule, "id", "Restrictions");
+
+      --  Boolean restrictions need only their name. For restrictions with
+      --  parameters, emit one "name=>value" element per configured value.
 
       for R in Restriction_Setting'Range loop
-
          if Restriction_Setting (R).Active then
             if R in All_Boolean_Restrictions then
-               XML_Report
-                 ("<parameter>" & To_Mixed (R'Img) & "</parameter>",
-                  Indent_Level + 1);
+               Add_Element (Rule, "parameter", To_Mixed (R'Img));
             else
-               for J in Restriction_Setting (R).Param.Iterate loop
-                  XML_Report
-                    ("<parameter>"
-                     & To_Mixed (R'Img)
-                     & "=>"
-                     & Restriction_Setting (R).Param (J)
-                     & "</parameter>",
-                     Indent_Level + 1);
+               for Param of Restriction_Setting (R).Param loop
+                  Add_Element
+                    (Rule, "parameter", To_Mixed (R'Img) & "=>" & Param);
                end loop;
             end if;
          end if;
       end loop;
+
+      --  Restrictions outside System.Rident store their parameters in
+      --  separate dictionaries. Emit one parameter element per forbidden
+      --  unit, entity or aspect, using the corresponding restriction name.
 
       for R in Special_Restriction_Setting'Range loop
          if Special_Restriction_Setting (R) then
@@ -2371,39 +2361,37 @@ package body Lkql_Checker.Compiler is
                   Forbidden_Units_Dictionary.Reset_Iterator;
 
                   while not Forbidden_Units_Dictionary.Done loop
-                     XML_Report
-                       ("<parameter>No_Dependence=>"
-                        & Forbidden_Units_Dictionary.Next_Entry
-                        & "</parameter>",
-                        Indent_Level + 1);
+                     Add_Element
+                       (Rule,
+                        "parameter",
+                        "No_Dependence=>"
+                        & Forbidden_Units_Dictionary.Next_Entry);
                   end loop;
 
                when No_Use_Of_Entity           =>
                   Forbidden_Entities_Dictionary.Reset_Iterator;
 
                   while not Forbidden_Entities_Dictionary.Done loop
-                     XML_Report
-                       ("<parameter>No_Use_Of_Entity=>"
-                        & Forbidden_Entities_Dictionary.Next_Entry
-                        & "</parameter>",
-                        Indent_Level + 1);
+                     Add_Element
+                       (Rule,
+                        "parameter",
+                        "No_Use_Of_Entity=>"
+                        & Forbidden_Entities_Dictionary.Next_Entry);
                   end loop;
 
                when No_Specification_Of_Aspect =>
                   Forbidden_Aspects_Dictionary.Reset_Iterator;
 
                   while not Forbidden_Aspects_Dictionary.Done loop
-                     XML_Report
-                       ("<parameter>No_Specification_Of_Aspect=>"
-                        & Forbidden_Aspects_Dictionary.Next_Entry
-                        & "</parameter>",
-                        Indent_Level + 1);
+                     Add_Element
+                       (Rule,
+                        "parameter",
+                        "No_Specification_Of_Aspect=>"
+                        & Forbidden_Aspects_Dictionary.Next_Entry);
                   end loop;
             end case;
          end if;
       end loop;
-
-      XML_Report ("</rule>", Indent_Level);
-   end XML_Print_Active_Restrictions;
+   end Append_XML_Restrictions;
 
 end Lkql_Checker.Compiler;

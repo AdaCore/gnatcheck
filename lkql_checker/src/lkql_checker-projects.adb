@@ -570,8 +570,7 @@ package body Lkql_Checker.Projects is
    procedure Report_Aggregated_Project
      (Aggregate_Prj          : Arg_Project_Type;
       Aggregated_Prj_Name    : String;
-      Expected_Text_Out_File : String;
-      Expected_XML_Out_File  : String)
+      Expected_Text_Out_File : String)
    is
       pragma Unreferenced (Aggregate_Prj);
    begin
@@ -580,18 +579,6 @@ package body Lkql_Checker.Projects is
          Report ("");
          Report ("Processing aggregated project " & Aggregated_Prj_Name);
          Report ("Expected report file: " & Expected_Text_Out_File);
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("<aggregated-project>", Indent_Level => 2);
-
-         XML_Report
-           ("<project-file>" & Aggregated_Prj_Name & "</project-file>",
-            Indent_Level => 3);
-
-         XML_Report
-           ("<report-file>" & Expected_XML_Out_File & "</report-file>",
-            Indent_Level => 3);
       end if;
    end Report_Aggregated_Project;
 
@@ -985,17 +972,6 @@ package body Lkql_Checker.Projects is
 
    procedure Aggregate_Project_Report_Header (My_Project : Arg_Project_Type) is
    begin
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("<?xml version=""1.0""?>");
-         XML_Report_No_EOL ("<gnatcheck-report");
-
-         if Checker_Prj.Is_Specified then
-            XML_Report (" project=""" & Checker_Prj.Source_Prj & """>");
-         else
-            XML_Report (">");
-         end if;
-      end if;
-
       Lkql_Checker.Diagnostics.Report.Print_Report_Header;
 
       if Tool_Args.Text_Report_Enabled then
@@ -1003,23 +979,7 @@ package body Lkql_Checker.Projects is
          Report ("Argument project is an aggregate project");
          Report ("Aggregated projects are processed separately");
       end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("<aggregated-project-reports>", Indent_Level => 1);
-      end if;
    end Aggregate_Project_Report_Header;
-
-   ------------------------------------
-   -- Close_Aggregate_Project_Report --
-   ------------------------------------
-
-   procedure Close_Aggregate_Project_Report (My_Project : Arg_Project_Type) is
-   begin
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report ("</aggregated-project-reports>", Indent_Level => 1);
-         XML_Report ("</gnatcheck-report>");
-      end if;
-   end Close_Aggregate_Project_Report;
 
    -----------------------------------------
    -- Report_Aggregated_Project_Exit_Code --
@@ -1042,14 +1002,6 @@ package body Lkql_Checker.Projects is
                  when 3      => "no rule check performed",
                  when others => "unknown")
             & ")");
-      end if;
-
-      if Tool_Args.XML_Report_Enabled then
-         XML_Report
-           ("<exit-code>" & Image (Exit_Code) & "</exit-code>",
-            Indent_Level => 3);
-
-         XML_Report ("</aggregated-project>", Indent_Level => 2);
       end if;
    end Report_Aggregated_Project_Exit_Code;
 
@@ -1084,15 +1036,14 @@ package body Lkql_Checker.Projects is
       --  Setup and create output directories and reporting files
       Lkql_Checker.Projects.Set_Global_Result_Dirs (Checker_Prj);
       Ada.Directories.Create_Path (Global_Report_Dir.all);
-      Lkql_Checker.Output.Set_Report_Files;
+      if Tool_Args.Text_Report_Enabled then
+         Lkql_Checker.Output.Set_Report_File;
+      end if;
 
       --  Return now if we are in an aggregate project
       if In_Aggregate_Project then
          return;
       end if;
-
-      --  No need to perform similar checks for custom XML file because it can
-      --  be set only with turning ON XML output
 
       Read_Args_From_Temp_Storage
         (Duplication_Report => not Is_Specified (Checker_Prj),

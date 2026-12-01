@@ -4,9 +4,9 @@ main.adb:3:05: rule violation: goto statement
    no language violations detected
    no internal error detected
 
-<?xml version="1.0"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <gnatcheck-report>
-   <violation file="main.adb" line="3" column="5" rule-id="goto_statements">
-      <message>goto statement</message>
-   </violation>
+ <violation column="5" file="main.adb" line="3" rule-id="goto_statements">
+  <message>goto statement</message>
+ </violation>
 </gnatcheck-report>

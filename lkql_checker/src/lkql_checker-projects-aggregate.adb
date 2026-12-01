@@ -3,12 +3,13 @@
 --  SPDX-License-Identifier: GPL-3.0-or-later
 --
 
-with Ada.Command_Line;  use Ada.Command_Line;
+with Ada.Command_Line;      use Ada.Command_Line;
 with Ada.Containers.Ordered_Sets;
-with Ada.Directories;   use Ada.Directories;
-with Ada.Strings;       use Ada.Strings;
-with Ada.Strings.Fixed; use Ada.Strings.Fixed;
-with Ada.Text_IO;       use Ada.Text_IO;
+with Ada.Directories;       use Ada.Directories;
+with Ada.Strings;           use Ada.Strings;
+with Ada.Strings.Fixed;     use Ada.Strings.Fixed;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;           use Ada.Text_IO;
 
 with GNAT.OS_Lib; use GNAT.OS_Lib;
 
@@ -146,6 +147,8 @@ package body Lkql_Checker.Projects.Aggregate is
 
    procedure Process_Aggregated_Projects (My_Project : Arg_Project_Type'Class)
    is
+      package Reports renames Lkql_Checker.Diagnostics.Report;
+
       Report_File_Name       : constant String :=
         (if Tool_Args.Text_Report_Enabled
          then Tool_Args.Text_Report_File_Path
@@ -206,8 +209,11 @@ package body Lkql_Checker.Projects.Aggregate is
 
       Exit_Code : Integer;
 
-      Full_Tool_Name : constant String_Access :=
+      Full_Tool_Name : constant GNAT.OS_Lib.String_Access :=
         Locate_Exec_On_Path (Lkql_Checker_Mode_Image);
+
+      Project_Results : Reports.Aggregated_Project_Result_Vectors.Vector;
+      --  XML report references and exit statuses, in processing order.
 
       Merged_SARIF_Root : SARIF.Types.Root;
       --  SARIF root aggregating the ``run`` from each aggregated project's
@@ -320,13 +326,8 @@ package body Lkql_Checker.Projects.Aggregate is
            (Aggregate_Prj          => My_Project,
             Aggregated_Prj_Name    => Prj_Args (2).all,
             Expected_Text_Out_File =>
-              (if Tool_Args.Text_Report_Enabled then Out_Args (2).all else ""),
-            Expected_XML_Out_File  =>
-              (if Tool_Args.XML_Report_Enabled
-               then
-                 (if Out_Args_Count = 2
-                  then Out_Args (2).all
-                  else Out_Args (4).all)
+              (if Tool_Args.Text_Report_Enabled
+               then Out_Args (2).all
                else ""));
 
          if Tool_Args.Debug_Mode.Get then
@@ -363,10 +364,23 @@ package body Lkql_Checker.Projects.Aggregate is
          Report_Aggregated_Project_Exit_Code
            (Aggregate_Prj => My_Project, Exit_Code => Exit_Code);
 
+         --  Keep the expected XML report path even when the child fails to
+         --  produce it, so the parent index records every completed attempt.
+         if Tool_Args.XML_Report_Enabled then
+            Project_Results.Append
+              (Reports.Aggregated_Project_Result'
+                 (Project_File => To_Unbounded_String (String (Next_Prj_Name)),
+                  Report_File  =>
+                    To_Unbounded_String
+                      (if Out_Args_Count = 2
+                       then Out_Args (2).all
+                       else Out_Args (4).all),
+                  Exit_Code    => Exit_Code));
+         end if;
+
          --  If required, load the SARIF report produced by the aggregated
          --  project into the top-level one, then discard the intermediate
          --  file.
-
          if Tool_Args.SARIF_Report_Enabled then
             declare
                Child_Root : SARIF.Types.Root;
@@ -399,7 +413,11 @@ package body Lkql_Checker.Projects.Aggregate is
            (Merged_SARIF_Root, Tool_Args.SARIF_Report_File_Path);
       end if;
 
-      Close_Aggregate_Project_Report (My_Project);
+      --  Build the parent XML document once all subprojects have finished.
+      if Tool_Args.XML_Report_Enabled then
+         Reports.Generate_Aggregate_XML_Report
+           (Project_Results, XML_Report_File_Name);
+      end if;
    end Process_Aggregated_Projects;
 
    ------------------------
