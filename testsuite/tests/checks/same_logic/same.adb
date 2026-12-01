@@ -4,6 +4,7 @@ function Same (A, B : Boolean) return Boolean is
    begin
       return A or else B or else A;  --  FLAG
       return (A or B) or else (A or B);  --  FLAG
+      return (A and B) or else (A AND B);  --  FLAG
    end Same_Logic;
 
 begin

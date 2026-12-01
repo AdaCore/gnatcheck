@@ -63,3 +63,7 @@ same.adb:30:8: rule violation: same operands
 30 |    if (C / C) = 0 then                --  FLAG
    |        ^^^^^
 
+same.adb:34:7: rule violation: same operands
+34 |    if (C mod 2) / (C MOD 2) = 0 then  --  FLAG
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
