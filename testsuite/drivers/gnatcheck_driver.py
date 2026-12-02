@@ -725,6 +725,13 @@ class GnatcheckDriver(BaseDriver):
                     "sarif",
                 ]:
                     try:
+                        if output_format == "xml":
+                            with open(output_file_name, "rb") as f:
+                                if f.read(5) != b"<?xml":
+                                    raise TestAbortWithFailure(
+                                        "XML report must start with an XML "
+                                        "declaration without a BOM"
+                                    )
                         with open(output_file_name) as f:
                             if output_format == "short":
                                 report_file_content = f.read()

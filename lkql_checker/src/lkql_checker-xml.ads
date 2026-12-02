@@ -20,7 +20,7 @@ package Lkql_Checker.XML is
    --  Append an element containing ``Value`` as text.
 
    procedure Write_And_Free (Doc : in out Document; Output_File : String);
-   --  Serialize ``Doc`` as formatted UTF-8 XML and write the result in the
+   --  Serialize ``Doc`` as formatted UTF-8 XML without a BOM into the
    --  provided ``Output_File``. After the writing operation, release ``Doc``.
 
 end Lkql_Checker.XML;
