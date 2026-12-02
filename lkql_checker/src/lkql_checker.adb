@@ -524,9 +524,15 @@ package body Lkql_Checker is
          raise Parameter_Error;
       end if;
 
-      --  Process the project file
       begin
-         Checker_Prj.Load_Project (GPR_Args.GPR2_Parser.Parsed_GPR2_Options);
+         --  Initialize the project object with the parsed options
+         Checker_Prj.Init (GPR_Args.GPR2_Parser.Parsed_GPR2_Options);
+
+         --  If requested, print the GPR registry and exit
+         Checker_Prj.Print_GPR_Registry;
+
+         --  Process the project file
+         Checker_Prj.Load_Project;
       exception
          when E : GPR2.Options.Usage_Error =>
             Error (Ada.Exceptions.Exception_Message (E));
@@ -546,9 +552,6 @@ package body Lkql_Checker is
       if Early_Args.Log_Enabled then
          Open_Log_File;
       end if;
-
-      --  If requested, print the GPR registry and exit
-      Checker_Prj.Print_GPR_Registry;
 
       --  Scan tool specific switches coming from the project file before
       --  scanning the ones from the command-line to be able to override them.
