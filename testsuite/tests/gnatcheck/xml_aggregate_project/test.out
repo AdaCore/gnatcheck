@@ -2,7 +2,7 @@ Full XML reports
 ================
 
 gnatcheck: error: no existing file to process
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <gnatcheck-report project="agg.gpr">
  <date>DATE</date>
  <version>VERSION</version>
@@ -103,7 +103,7 @@ Short XML reports
 =================
 
 gnatcheck: error: no existing file to process
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <gnatcheck-report project="agg.gpr">
  <date>DATE</date>
  <version>VERSION</version>
