@@ -1,0 +1,20 @@
+main.adb:11:7: rule violation: possible occurrence of KP 20872
+11 |       T := (B => True);          -- FLAG
+   |       ^^^^^^^^^^^^^^^^^
+
+main.adb:12:7: rule violation: possible occurrence of KP 20872
+12 |       T := ((B => True));        -- FLAG
+   |       ^^^^^^^^^^^^^^^^^^^
+
+main.adb:13:7: rule violation: possible occurrence of KP 20872
+13 |       T := (((((B => True)))));  -- FLAG
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+main.adb:20:7: rule violation: possible occurrence of KP 20872
+20 |       ST := (B => True);  -- FLAG
+   |       ^^^^^^^^^^^^^^^^^^
+
+main.adb:25:7: rule violation: possible occurrence of KP 20872
+25 |       DT := (B => True, I => 1);  -- FLAG
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
