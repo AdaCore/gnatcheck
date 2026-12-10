@@ -1,0 +1,20 @@
+# lkql version: 2
+
+from stdlib import strip_parenthesis
+from libadalang import *
+
+|" Flag assignments of aggregates to tagged formal parameters.
+@check(
+    help="flag assignments that may provoke incorrect modification of formal parameter's tag",
+    message="possible occurrence of KP 20872"
+)
+fun kp_20872(node: AdaNode): Bool =
+    node is a@AssignStmt(f_dest: n@Name) when (
+        strip_parenthesis(a.f_expr) is BaseAggregate
+        and n.p_referenced_decl() is ParamSpec(
+            f_mode: ModeInOut,
+            f_type_expr: t@TypeExpr when (
+                t.p_designated_type_decl().p_is_tagged_type()
+            )
+        )
+    )
